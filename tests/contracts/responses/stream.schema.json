@@ -1062,9 +1062,7 @@
    "properties": {
     "type": {
      "type": "string",
-     "enum": [
-      "code_interpreter"
-     ],
+     "const": "code_interpreter",
      "description": "The type of the code interpreter tool. Always `code_interpreter`.\n"
     },
     "container": {
@@ -1107,9 +1105,7 @@
    "properties": {
     "type": {
      "type": "string",
-     "enum": [
-      "code_interpreter_call"
-     ],
+     "const": "code_interpreter_call",
      "default": "code_interpreter_call",
      "description": "The type of the code interpreter tool call. Always `code_interpreter_call`.\n"
     },
@@ -2057,9 +2053,7 @@
    "properties": {
     "type": {
      "type": "string",
-     "enum": [
-      "custom_tool_call"
-     ],
+     "const": "custom_tool_call",
      "description": "The type of the custom tool call. Always `custom_tool_call`.\n"
     },
     "id": {
@@ -2111,9 +2105,7 @@
    "properties": {
     "type": {
      "type": "string",
-     "enum": [
-      "custom_tool_call_output"
-     ],
+     "const": "custom_tool_call_output",
      "description": "The type of the custom tool call output. Always `custom_tool_call_output`.\n"
     },
     "id": {
@@ -2165,9 +2157,7 @@
    "properties": {
     "type": {
      "type": "string",
-     "enum": [
-      "custom_tool_call_output"
-     ],
+     "const": "custom_tool_call_output",
      "description": "The type of the custom tool call output. Always `custom_tool_call_output`.\n"
     },
     "id": {
@@ -2459,9 +2449,7 @@
     "type": {
      "type": "string",
      "description": "The type of the message input. Always `message`.\n",
-     "enum": [
-      "message"
-     ]
+     "const": "message"
     }
    },
    "required": [
@@ -2531,9 +2519,7 @@
     "type": {
      "type": "string",
      "description": "The type of the file path. Always `file_path`.\n",
-     "enum": [
-      "file_path"
-     ]
+     "const": "file_path"
     },
     "file_id": {
      "type": "string",
@@ -2606,9 +2592,7 @@
     },
     "type": {
      "type": "string",
-     "enum": [
-      "file_search_call"
-     ],
+     "const": "file_search_call",
      "description": "The type of the file search tool call. Always `file_search_call`.\n"
     },
     "status": {
@@ -3968,9 +3952,7 @@
    "properties": {
     "type": {
      "type": "string",
-     "enum": [
-      "image_generation"
-     ],
+     "const": "image_generation",
      "description": "The type of the image generation tool. Always `image_generation`.\n"
     },
     "model": {
@@ -5127,9 +5109,7 @@
    "properties": {
     "type": {
      "type": "string",
-     "enum": [
-      "local_shell_call"
-     ],
+     "const": "local_shell_call",
      "description": "The type of the local shell call. Always `local_shell_call`.\n"
     },
     "id": {
@@ -5168,9 +5148,7 @@
    "properties": {
     "type": {
      "type": "string",
-     "enum": [
-      "local_shell_call_output"
-     ],
+     "const": "local_shell_call_output",
      "description": "The type of the local shell tool call output. Always `local_shell_call_output`.\n"
     },
     "id": {
@@ -5814,7 +5792,7 @@
    "anyOf": [
     {
      "type": "object",
-     "description": "Set of 16 key-value pairs that can be attached to an object. This can be\nuseful for storing additional information about the object in a structured\nformat, and querying for objects via API or the dashboard.\n\nKeys are strings with a maximum length of 64 characters. Values are strings\nwith a maximum length of 512 characters.\n",
+     "description": "Set of 16 key-value pairs that can be attached to an object. This can be\nuseful for storing additional information about the object in a structured\nformat.\n\nKeys are strings with a maximum length of 64 characters. Values are strings\nwith a maximum length of 512 characters.\n",
      "additionalProperties": {
       "type": "string"
      }
@@ -5890,7 +5868,11 @@
       "gpt-6-cyber",
       "gpt-rosalind-research",
       "gpt-6-rosalind",
-      "gpt-6.2-astra-law"
+      "gpt-6.2-astra-law",
+      "gpt-6-astra-healthcare",
+      "gpt-6.1-sol-healthcare",
+      "gpt-6.2-astra-healthcare",
+      "gpt-6.2-sol-healthcare"
      ]
     }
    ]
@@ -7130,9 +7112,7 @@
     "type": {
      "type": "string",
      "description": "The type of the object. Always `reasoning`.\n",
-     "enum": [
-      "reasoning"
-     ]
+     "const": "reasoning"
     },
     "id": {
      "type": "string",
@@ -10538,9 +10518,7 @@
     "type": {
      "type": "string",
      "description": "The type of response format being defined. Always `json_schema`.",
-     "enum": [
-      "json_schema"
-     ]
+     "const": "json_schema"
     },
     "description": {
      "type": "string",
@@ -10663,9 +10641,7 @@
    "properties": {
     "type": {
      "type": "string",
-     "enum": [
-      "allowed_tools"
-     ],
+     "const": "allowed_tools",
      "description": "Allowed tool configuration type. Always `allowed_tools`."
     },
     "mode": {
@@ -10699,9 +10675,7 @@
    "properties": {
     "type": {
      "type": "string",
-     "enum": [
-      "custom"
-     ],
+     "const": "custom",
      "description": "For custom tool calling, the type is always `custom`."
     },
     "name": {
@@ -10721,9 +10695,7 @@
    "properties": {
     "type": {
      "type": "string",
-     "enum": [
-      "function"
-     ],
+     "const": "function",
      "description": "For function calling, the type is always `function`."
     },
     "name": {
@@ -10743,9 +10715,7 @@
    "properties": {
     "type": {
      "type": "string",
-     "enum": [
-      "mcp"
-     ],
+     "const": "mcp",
      "description": "For MCP tools, the type is always `mcp`."
     },
     "server_label": {
