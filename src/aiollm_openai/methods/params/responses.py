@@ -936,6 +936,28 @@ type ServiceTierResponses = (
     ]
     | None
 )
+type StorageRoutingParamRoutingKey = Annotated[
+    str,
+    Field(
+        description="Customer-provided routing key for PSP storage.",
+        max_length=128,
+        min_length=1,
+    ),
+]
+
+
+class StorageRoutingParam(BaseAPIType):
+    """Routing for customer-hosted PSP storage.
+
+    Attributes:
+        routing_key: Customer-provided routing key for PSP storage.
+    """
+
+    __upstream_schema__ = "StorageRoutingParam"
+    model_config = ConfigDict(extra="forbid")
+    routing_key: StorageRoutingParamRoutingKey | None | MISSING = MISSING
+
+
 type StreamResponseParamsTemperature = Annotated[
     float,
     Field(
@@ -1069,6 +1091,7 @@ class TextResponseFormatJsonSchema(BaseAPIType):
 
 
 type Verbosity = Literal["low", "medium", "high"] | None
+type StorageRouting = StorageRoutingParam | None
 
 
 class AccessProgramsParam(BaseAPIType):
@@ -1228,6 +1251,10 @@ type ModelIdsResponses = Annotated[
         "gpt-rosalind-research",
         "gpt-6-rosalind",
         "gpt-6.2-astra-law",
+        "gpt-6-astra-healthcare",
+        "gpt-6.1-sol-healthcare",
+        "gpt-6.2-astra-healthcare",
+        "gpt-6.2-sol-healthcare",
     ],
     Field(examples=["gpt-6.2-astra"]),
 ]
@@ -1458,8 +1485,10 @@ class ModerationParam(BaseAPIType):
 class PromptPrompt(BaseAPIType):
     """Reference to a prompt template and its variables.
 
-    [Learn
-    more](https://developers.openai.com/api/docs/guides/text?api-mode=responses#version-prompts-in-code).
+    This field is deprecated in favor of [prompts in application
+    code](https://developers.openai.com/api/docs/guides/prompting/migrate-from-prompt-object).
+    OpenAI scheduled the shutdown of saved prompts for November 30,
+    2026.
 
     Attributes:
         id: The unique identifier of the prompt template to use.
@@ -1551,7 +1580,9 @@ class ResponseProperties(BaseAPIType):
     text: ResponseTextParam | MISSING = MISSING
     tools: ToolsArray | MISSING = MISSING
     tool_choice: ToolChoiceParam | MISSING = MISSING
-    prompt: Prompt | None | MISSING = MISSING
+    prompt: Annotated[Prompt | None | MISSING, Field(deprecated=True)] = (
+        MISSING
+    )
 
 
 type InputItem = (
@@ -1805,8 +1836,11 @@ class StreamResponseParams(BaseAPIType):
     text: ResponseTextParam | MISSING = MISSING
     tools: ToolsArray | MISSING = MISSING
     tool_choice: ToolChoiceParam | MISSING = MISSING
-    prompt: Prompt | None | MISSING = MISSING
+    prompt: Annotated[Prompt | None | MISSING, Field(deprecated=True)] = (
+        MISSING
+    )
     access_programs: AccessProgramsParam | MISSING = MISSING
+    storage_routing: StorageRouting | None | MISSING = MISSING
     image: ImageOptionsParam | MISSING = MISSING
     prompt_cache_options: ResponsePromptCacheOptionsParam | MISSING = MISSING
     service_tier: ServiceTierResponses | None | MISSING = MISSING
@@ -2005,8 +2039,11 @@ class CreateResponse(BaseAPIType):
     text: ResponseTextParam | MISSING = MISSING
     tools: ToolsArray | MISSING = MISSING
     tool_choice: ToolChoiceParam | MISSING = MISSING
-    prompt: Prompt | None | MISSING = MISSING
+    prompt: Annotated[Prompt | None | MISSING, Field(deprecated=True)] = (
+        MISSING
+    )
     access_programs: AccessProgramsParam | MISSING = MISSING
+    storage_routing: StorageRouting | None | MISSING = MISSING
     image: ImageOptionsParam | MISSING = MISSING
     prompt_cache_options: ResponsePromptCacheOptionsParam | MISSING = MISSING
     service_tier: ServiceTierResponses | None | MISSING = MISSING
@@ -2203,8 +2240,11 @@ class CreateResponseParams(BaseAPIType):
     text: ResponseTextParam | MISSING = MISSING
     tools: ToolsArray | MISSING = MISSING
     tool_choice: ToolChoiceParam | MISSING = MISSING
-    prompt: Prompt | None | MISSING = MISSING
+    prompt: Annotated[Prompt | None | MISSING, Field(deprecated=True)] = (
+        MISSING
+    )
     access_programs: AccessProgramsParam | MISSING = MISSING
+    storage_routing: StorageRouting | None | MISSING = MISSING
     image: ImageOptionsParam | MISSING = MISSING
     prompt_cache_options: ResponsePromptCacheOptionsParam | MISSING = MISSING
     service_tier: ServiceTierResponses | None | MISSING = MISSING
@@ -2252,6 +2292,7 @@ ResponseFormatJsonObject.model_rebuild()
 ResponseFormatText.model_rebuild()
 ResponsePromptCacheOptionsParam.model_rebuild()
 ResponseStreamOptionsResponseStreamOptions.model_rebuild()
+StorageRoutingParam.model_rebuild()
 TextResponseFormatJsonSchema.model_rebuild()
 AccessProgramsParam.model_rebuild()
 CreateModelResponseProperties.model_rebuild()
@@ -2333,6 +2374,9 @@ __all__ = [
     "ResponseStreamOptionsResponseStreamOptions",
     "ResponseTextParam",
     "ServiceTierResponses",
+    "StorageRouting",
+    "StorageRoutingParam",
+    "StorageRoutingParamRoutingKey",
     "StreamResponseParams",
     "StreamResponseParamsContextManagement",
     "StreamResponseParamsMaxOutputTokens",

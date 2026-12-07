@@ -3,7 +3,7 @@
   "responses": {
    "openapi": {
     "file": "openapi.yaml",
-    "sha256": "09caa88315c39029a03fcaedc35c1f4e28862b17ae265e234644a8c613e09025",
+    "sha256": "7d5aff6d4e72a6f4300ba6ae8883c9f4d1bd2f1fad4ea18018e986debda95f1e",
     "openapi": "3.1.0",
     "version": "2.3.0"
    },
@@ -31,7 +31,7 @@
    ],
    "openapi": {
     "file": "openapi.yaml",
-    "sha256": "09caa88315c39029a03fcaedc35c1f4e28862b17ae265e234644a8c613e09025",
+    "sha256": "7d5aff6d4e72a6f4300ba6ae8883c9f4d1bd2f1fad4ea18018e986debda95f1e",
     "openapi": "3.1.0",
     "version": "2.3.0"
    },
