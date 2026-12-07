@@ -43,12 +43,12 @@ MODULE: Final = "aiollm_openai"
 
 OPENAI_OPENAPI_URL: Final = (
     "https://raw.githubusercontent.com/openai/openai-openapi/"
-    "a01e36728330937352bd0ce1375fb2e6f05e40d1/openapi.yaml"
+    "ec68e2ea2d2868a37fe19cc4d2c27307f815a35a/openapi.yaml"
 )
-"""OpenAI's OpenAPI file, at the commit of 2026-11-20."""
+"""OpenAI's OpenAPI file, at the commit of 2026-12-07."""
 
 OPENAI_OPENAPI_SHA256: Final = (
-    "09caa88315c39029a03fcaedc35c1f4e28862b17ae265e234644a8c613e09025"
+    "7d5aff6d4e72a6f4300ba6ae8883c9f4d1bd2f1fad4ea18018e986debda95f1e"
 )
 """SHA-256 of that file."""
 

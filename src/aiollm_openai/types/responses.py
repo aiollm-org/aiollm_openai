@@ -1170,8 +1170,10 @@ type TextResponseFormatConfiguration = Annotated[
 class PromptPrompt(BaseAPITypeExtra):
     """Reference to a prompt template and its variables.
 
-    [Learn
-    more](https://developers.openai.com/api/docs/guides/text?api-mode=responses#version-prompts-in-code).
+    This field is deprecated in favor of [prompts in application
+    code](https://developers.openai.com/api/docs/guides/prompting/migrate-from-prompt-object).
+    OpenAI scheduled the shutdown of saved prompts for November 30,
+    2026.
 
     Attributes:
         id: The unique identifier of the prompt template to use.
@@ -1260,7 +1262,7 @@ class ResponseProperties(BaseAPITypeExtra):
     text: ResponseTextParam | None = None
     tools: ToolsArray | None = None
     tool_choice: ToolChoiceParam | None = None
-    prompt: Prompt | None = None
+    prompt: Annotated[Prompt | None, Field(deprecated=True)] = None
 
 
 type InputItem = Annotated[
@@ -1556,7 +1558,7 @@ class Response(BaseAPITypeExtra):
     text: ResponseTextParam | None = None
     tools: ToolsArray
     tool_choice: ToolChoiceParam
-    prompt: Prompt | None = None
+    prompt: Annotated[Prompt | None, Field(deprecated=True)] = None
     image: ResolvedImageOptions | None = None
     service_tier: ServiceTierResponses | None = None
     truncation: str | None = None
