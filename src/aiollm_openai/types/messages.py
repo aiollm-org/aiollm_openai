@@ -9,8 +9,7 @@ from pydantic import AnyUrl, Field
 
 from aiollm.types.base import BaseAPITypeExtra
 
-from .files import FileDetailEnum, FileInputDetail
-from .images import ImageDetail
+from .files import FileDetailEnum
 
 type DetailEnum = str
 
@@ -121,36 +120,6 @@ type MessagePhase = Annotated[
 type MessageRole = str
 
 
-class PromptCacheBreakpointConfig(BaseAPITypeExtra):
-    """Marks the exact end of a reusable prompt prefix.
-
-    When `ttl` is omitted, the breakpoint inherits the request's
-    `prompt_cache_options.ttl`; the boundary is not rounded to a
-    token
-    block.
-
-    Attributes:
-        mode: The breakpoint mode. Always `explicit`.
-        ttl: The minimum lifetime of this cache breakpoint. Defaults
-            to the request TTL.
-    """
-
-    __upstream_schema__ = "PromptCacheBreakpointConfig"
-    mode: Annotated[
-        Literal["explicit"],
-        Field(description="The breakpoint mode. Always `explicit`."),
-    ]
-    ttl: Annotated[
-        str | None,
-        Field(
-            description=(
-                "The minimum lifetime of this cache breakpoint."
-                " Defaults to the request TTL."
-            )
-        ),
-    ] = None
-
-
 class PromptCacheBreakpointParam(BaseAPITypeExtra):
     """Marks the exact end of a reusable prompt prefix.
 
@@ -258,64 +227,13 @@ class TopLogProb(BaseAPITypeExtra):
     bytes: list[int]
 
 
-class InputFileContent(BaseAPITypeExtra):
-    """A file input to the model.
-
-    Attributes:
-        type: The type of the input item. Always `input_file`.
-        filename: The name of the file to be sent to the model.
-        file_data: The content of the file to be sent to the model.
-        prompt_cache_breakpoint: Marks the exact end of a reusable
-            prompt prefix. When `ttl` is omitted, the breakpoint
-            inherits the request's `prompt_cache_options.ttl`; the
-            boundary is not rounded to a token block.
-        file_url: The URL of the file to be sent to the model.
-        detail: The detail level of the file to be sent to the model.
-            Use `auto` to let the system select the detail level; for
-            GPT-5.6 and later models, `auto` uses high-quality
-            rendering, which may increase input token usage. Use
-            `low` for lower-cost rendering, or `high` to render the
-            file at higher quality. Defaults to `auto`.
-    """
-
-    __upstream_schema__ = "InputFileContent"
-    type: Annotated[
-        Literal["input_file"],
-        Field(
-            description=("The type of the input item. Always `input_file`.")
-        ),
-    ]
-    file_id: str | None = None
-    filename: Annotated[
-        str | None,
-        Field(description="The name of the file to be sent to the model."),
-    ] = None
-    file_data: Annotated[
-        str | None,
-        Field(
-            description=("The content of the file to be sent to the model.")
-        ),
-    ] = None
-    prompt_cache_breakpoint: PromptCacheBreakpointConfig | None = None
-    file_url: Annotated[
-        AnyUrl | None,
-        Field(description="The URL of the file to be sent to the model."),
-    ] = None
-    detail: Annotated[
-        FileInputDetail | None,
-        Field(
-            description=(
-                "The detail level of the file to be sent to the"
-                " model. Use `auto` to let the system select "
-                "the detail level; for GPT-5.6 and later "
-                "models, `auto` uses high-quality rendering, "
-                "which may increase input token usage. Use "
-                "`low` for lower-cost rendering, or `high` to "
-                "render the file at higher quality. Defaults to"
-                " `auto`."
-            )
-        ),
-    ] = None
+type SearchContentTypes = Annotated[
+    list[SearchContentType],
+    Field(
+        description=("The content types to include in web search results."),
+        min_length=1,
+    ),
+]
 
 
 class InputFileContentParam(BaseAPITypeExtra):
@@ -366,45 +284,6 @@ class InputFileContentParam(BaseAPITypeExtra):
     prompt_cache_breakpoint: PromptCacheBreakpointParam | None = None
 
 
-class InputImageContent(BaseAPITypeExtra):
-    """An image input to the model.
-
-    Learn about [image
-    inputs](https://developers.openai.com/api/docs/guides/images-vision).
-
-    Attributes:
-        type: The type of the input item. Always `input_image`.
-        detail: The detail level of the image to be sent to the
-            model. One of `high`, `low`, `auto`, or `original`.
-            Defaults to `auto`.
-        prompt_cache_breakpoint: Marks the exact end of a reusable
-            prompt prefix. When `ttl` is omitted, the breakpoint
-            inherits the request's `prompt_cache_options.ttl`; the
-            boundary is not rounded to a token block.
-    """
-
-    __upstream_schema__ = "InputImageContent"
-    type: Annotated[
-        Literal["input_image"],
-        Field(
-            description=("The type of the input item. Always `input_image`.")
-        ),
-    ]
-    image_url: AnyUrl | None = None
-    file_id: str | None = None
-    detail: Annotated[
-        ImageDetail,
-        Field(
-            description=(
-                "The detail level of the image to be sent to "
-                "the model. One of `high`, `low`, `auto`, or "
-                "`original`. Defaults to `auto`."
-            )
-        ),
-    ]
-    prompt_cache_breakpoint: PromptCacheBreakpointConfig | None = None
-
-
 class InputImageContentParamAutoParam(BaseAPITypeExtra):
     """An image input to the model.
 
@@ -433,29 +312,6 @@ class InputImageContentParamAutoParam(BaseAPITypeExtra):
     file_id: str | None = None
     detail: DetailEnum | None = None
     prompt_cache_breakpoint: PromptCacheBreakpointParam | None = None
-
-
-class InputTextContent(BaseAPITypeExtra):
-    """A text input to the model.
-
-    Attributes:
-        type: The type of the input item. Always `input_text`.
-        text: The text input to the model.
-        prompt_cache_breakpoint: Marks the exact end of a reusable
-            prompt prefix. When `ttl` is omitted, the breakpoint
-            inherits the request's `prompt_cache_options.ttl`; the
-            boundary is not rounded to a token block.
-    """
-
-    __upstream_schema__ = "InputTextContent"
-    type: Annotated[
-        Literal["input_text"],
-        Field(
-            description=("The type of the input item. Always `input_text`.")
-        ),
-    ]
-    text: Annotated[str, Field(description="The text input to the model.")]
-    prompt_cache_breakpoint: PromptCacheBreakpointConfig | None = None
 
 
 class InputTextContentParam(BaseAPITypeExtra):
@@ -502,17 +358,13 @@ FunctionShellCallOutputExitOutcome.model_rebuild()
 FunctionShellCallOutputExitOutcomeParam.model_rebuild()
 FunctionShellCallOutputTimeoutOutcome.model_rebuild()
 FunctionShellCallOutputTimeoutOutcomeParam.model_rebuild()
-PromptCacheBreakpointConfig.model_rebuild()
 PromptCacheBreakpointParam.model_rebuild()
 ReasoningTextContent.model_rebuild()
 RefusalContent.model_rebuild()
 SummaryTextContent.model_rebuild()
 TopLogProb.model_rebuild()
-InputFileContent.model_rebuild()
 InputFileContentParam.model_rebuild()
-InputImageContent.model_rebuild()
 InputImageContentParamAutoParam.model_rebuild()
-InputTextContent.model_rebuild()
 InputTextContentParam.model_rebuild()
 LogProb.model_rebuild()
 __all__ = [
@@ -521,22 +373,19 @@ __all__ = [
     "FunctionShellCallOutputExitOutcomeParam",
     "FunctionShellCallOutputTimeoutOutcome",
     "FunctionShellCallOutputTimeoutOutcomeParam",
-    "InputFileContent",
     "InputFileContentParam",
     "InputFileContentParamFileData",
-    "InputImageContent",
     "InputImageContentParamAutoParam",
     "InputImageContentParamAutoParamImageUrl",
-    "InputTextContent",
     "InputTextContentParam",
     "LogProb",
     "MessagePhase",
     "MessageRole",
-    "PromptCacheBreakpointConfig",
     "PromptCacheBreakpointParam",
     "ReasoningTextContent",
     "RefusalContent",
     "SearchContentType",
+    "SearchContentTypes",
     "SummaryTextContent",
     "TopLogProb",
 ]

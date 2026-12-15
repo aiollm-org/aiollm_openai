@@ -122,10 +122,100 @@ class ResolvedImageOptions(BaseAPITypeExtra):
     ]
 
 
+class WebSearchImageResult(BaseAPITypeExtra):
+    """`WebSearchImageResult` from the OpenAI API.
+
+    Attributes:
+        type: The result type. Always `image_result`.
+        image_url: The canonical image URL for the result.
+        source_website_url: The source website that published the
+            image.
+        image_width: Indexed original image width in pixels, when
+            available. May differ from the current asset.
+        image_height: Indexed original image height in pixels, when
+            available. May differ from the current asset.
+        thumbnail_width: Indexed thumbnail width in pixels, when
+            available. May differ from the current asset.
+        thumbnail_height: Indexed thumbnail height in pixels, when
+            available. May differ from the current asset.
+    """
+
+    __upstream_schema__ = "WebSearchImageResult"
+    type: Annotated[
+        Literal["image_result"],
+        Field(description="The result type. Always `image_result`."),
+    ]
+    image_url: Annotated[
+        AnyUrl, Field(description="The canonical image URL for the result.")
+    ]
+    thumbnail_url: AnyUrl | None = None
+    source_website_url: Annotated[
+        AnyUrl,
+        Field(description="The source website that published the image."),
+    ]
+    caption: str | None = None
+    image_width: Annotated[
+        int | None,
+        Field(
+            description=(
+                "Indexed original image width in pixels, when "
+                "available. May differ from the current asset."
+            )
+        ),
+    ] = None
+    image_height: Annotated[
+        int | None,
+        Field(
+            description=(
+                "Indexed original image height in pixels, when "
+                "available. May differ from the current asset."
+            )
+        ),
+    ] = None
+    thumbnail_width: Annotated[
+        int | None,
+        Field(
+            description=(
+                "Indexed thumbnail width in pixels, when "
+                "available. May differ from the current asset."
+            )
+        ),
+    ] = None
+    thumbnail_height: Annotated[
+        int | None,
+        Field(
+            description=(
+                "Indexed thumbnail height in pixels, when "
+                "available. May differ from the current asset."
+            )
+        ),
+    ] = None
+
+
+type WebSearchImageSettingsParamMaxResults = Annotated[
+    int,
+    Field(description="The maximum number of image results to return.", ge=1),
+]
+
+
+class WebSearchImageSettingsParam(BaseAPITypeExtra):
+    """Image settings applied to web search.
+
+    Attributes:
+        max_results: The maximum number of image results to return.
+    """
+
+    __upstream_schema__ = "WebSearchImageSettingsParam"
+    max_results: WebSearchImageSettingsParamMaxResults | None = None
+    caption: bool | None = None
+
+
 CodeInterpreterOutputImage.model_rebuild()
 ComputerScreenshotImage.model_rebuild()
 ImageGenOutputTokensDetails.model_rebuild()
 ResolvedImageOptions.model_rebuild()
+WebSearchImageResult.model_rebuild()
+WebSearchImageSettingsParam.model_rebuild()
 __all__ = [
     "CodeInterpreterOutputImage",
     "ComputerScreenshotImage",
@@ -136,4 +226,7 @@ __all__ = [
     "ImageOutputFormat",
     "ResolvedImageContextCompressionEnum",
     "ResolvedImageOptions",
+    "WebSearchImageResult",
+    "WebSearchImageSettingsParam",
+    "WebSearchImageSettingsParamMaxResults",
 ]

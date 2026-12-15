@@ -9,6 +9,7 @@ from pydantic import MISSING, ConfigDict, Field
 
 from aiollm.types.base import BaseAPIType
 
+from .audio import FieldVideoAudioParam
 from .images import ImageOptionsParam
 from .messages import (
     EasyInputMessage,
@@ -20,16 +21,23 @@ from .messages import (
 )
 from .shared import (
     AdditionalToolsItemParam,
+    ClockCallItemParam,
+    ClockCallOutputItemParam,
     CompactionSummaryItemParam,
     ComputerCallOutputItemParam,
     ComputerToolCall,
+    CurrentTimeReminderItemParam,
     FunctionCallOutputItemParam,
     FunctionShellCallItemParam,
     FunctionShellCallOutputItemParam,
+    PromptCacheBreakpointParam,
+    ReasoningDeadlineItemParam,
     ReasoningItem,
+    ResponsesAudioUserMessage,
     ToolsArray,
     ToolSearchCallItemParam,
     ToolSearchOutputItemParam,
+    VideoExecution,
 )
 from .tools import (
     ApplyPatchToolCallItemParam,
@@ -40,8 +48,6 @@ from .tools import (
     FileSearchToolCall,
     FunctionToolCall,
     ImageGenToolCall,
-    LocalShellToolCall,
-    LocalShellToolCallOutput,
     MCPApprovalRequest,
     MCPApprovalResponse,
     MCPListTools,
@@ -367,6 +373,80 @@ type CreateResponseParamsMaxOutputTokens = Annotated[
         ge=16,
     ),
 ]
+type CreateResponsePropertiesTemperature = Annotated[
+    float,
+    Field(
+        description=(
+            "What sampling temperature to use, between 0 "
+            "and 2. Higher values like 0.8 will make the "
+            "output more random, while lower values like "
+            "0.2 will make it more focused and "
+            "deterministic.\nWe generally recommend "
+            "altering this or `top_p` but not both."
+        ),
+        examples=[1],
+        ge=0.0,
+        le=2.0,
+    ),
+]
+type CreateResponsePropertiesTopP = Annotated[
+    float,
+    Field(
+        description=(
+            "An alternative to sampling with temperature, "
+            "called nucleus sampling,\nwhere the model "
+            "considers the results of the tokens with top_p"
+            " probability\nmass. So 0.1 means only the "
+            "tokens comprising the top 10% probability mass"
+            "\nare considered.\n\nWe generally recommend "
+            "altering this or `temperature` but not both."
+        ),
+        examples=[1],
+        ge=0.0,
+        le=1.0,
+    ),
+]
+type CreateResponsePropertiesSafetyIdentifier = Annotated[
+    str,
+    Field(
+        description=(
+            "A stable identifier used to help detect users "
+            "of your application that may be violating "
+            "OpenAI's usage policies.\nThe IDs should be a "
+            "string that uniquely identifies each user, "
+            "with a maximum length of 128 characters. We "
+            "recommend hashing their username or email "
+            "address, in order to avoid sending us any "
+            "identifying information. [Learn "
+            "more](https://developers.openai.com/api/docs/g"
+            "uides/safety-best-practices#implement-safety-i"
+            "dentifiers)."
+        ),
+        examples=["safety-identifier-1234"],
+        max_length=128,
+    ),
+]
+type CreateResponsePropertiesContextManagement = Annotated[
+    list[ContextManagementParam],
+    Field(
+        description=("Context management configuration for this request."),
+        examples=[[{"type": "compaction", "compact_threshold": 1000}]],
+        min_length=1,
+    ),
+]
+type CreateResponsePropertiesMaxOutputTokens = Annotated[
+    int,
+    Field(
+        description=(
+            "An upper bound for the number of tokens that "
+            "can be generated for a response, including "
+            "visible output tokens and [reasoning "
+            "tokens](https://developers.openai.com/api/docs"
+            "/guides/reasoning)."
+        ),
+        ge=16,
+    ),
+]
 type CyberAccessProgramEnum = Literal[
     "standard", "daybreak_blue", "daybreak_red"
 ]
@@ -432,6 +512,7 @@ type ModelIdsShared = Annotated[
     | Literal[
         "gpt-6-astra",
         "gpt-6.2-astra",
+        "gpt-6.3-astra",
         "gpt-6.1-sol",
         "gpt-6.2-sol",
         "gpt-6.1-terra",
@@ -523,7 +604,7 @@ type ModelIdsShared = Annotated[
         "gpt-3.5-turbo-0125",
         "gpt-3.5-turbo-16k-0613",
     ],
-    Field(examples=["gpt-6.2-astra"]),
+    Field(examples=["gpt-6.3-astra"]),
 ]
 type ModelResponsePropertiesTopLogprobs = Annotated[
     int,
@@ -669,6 +750,37 @@ class ModelResponseProperties(BaseAPIType):
 type ModerationMode = Literal["score", "block"]
 
 
+class PersistentReasoningParam(BaseAPIType):
+    """`PersistentReasoningParam` from the OpenAI API.
+
+    To enable persistent reasoning, set `deadline` to `"24h"`, enable
+    the
+    `clock` tool, and omit `reasoning.effort` or set it to null. Tool
+    results and mid-turn instructions keep the existing deadline. A
+    new
+    user turn after a final answer starts another 24 hours.
+
+    Attributes:
+        deadline: Allow up to 24 hours for the turn, including time
+            spent waiting for tools. The `reasoning_deadline` item
+            records the exact UTC cutoff.
+    """
+
+    __upstream_schema__ = "PersistentReasoningParam"
+    model_config = ConfigDict(extra="forbid")
+    deadline: Annotated[
+        Literal["24h"],
+        Field(
+            description=(
+                "Allow up to 24 hours for the turn, including "
+                "time spent waiting for tools. The "
+                "`reasoning_deadline` item records the exact "
+                "UTC cutoff."
+            )
+        ),
+    ] = "24h"
+
+
 class ProgramItemParam(BaseAPIType):
     """`ProgramItemParam` from the OpenAI API.
 
@@ -729,30 +841,6 @@ type ReasoningEffort = (
     Literal["none", "minimal", "low", "medium", "high", "xhigh", "max"] | None
 )
 type ReasoningModeEnum = str | Literal["standard", "pro"]
-
-
-class ResponseConfigurationUpdateItemParamReasoning(BaseAPIType):
-    """Updates to reasoning configuration.
-
-    Only effort is supported.
-
-    Attributes:
-        effort: The reasoning effort to use for subsequent responses
-            until another configuration update replaces it.
-    """
-
-    __upstream_schema__ = ()
-    model_config = ConfigDict(extra="forbid")
-    effort: Annotated[
-        ReasoningEffort | None | MISSING,
-        Field(
-            description=(
-                "The reasoning effort to use for subsequent "
-                "responses until another\nconfiguration update "
-                "replaces it."
-            )
-        ),
-    ] = MISSING
 
 
 class ResponseFormatJsonObject(BaseAPIType):
@@ -930,12 +1018,89 @@ class ResponseStreamOptionsResponseStreamOptions(BaseAPIType):
 
 
 type ResponseStreamOptions = ResponseStreamOptionsResponseStreamOptions | None
+
+
+class ResponsesAudioInputItem1ResponsesAudioInputItem1(BaseAPIType):
+    """`ResponsesAudioInputItem1ResponsesAudioInputItem1`.
+
+    An input item for response creation or compaction, including user
+    media
+    and replay of client or hosted video reads.
+    """
+
+    __upstream_schema__ = ()
+
+
+class ResponsesAudioInputItem1ResponsesAudioInputItem12(
+    CompactionTriggerItemParam,
+    ResponsesAudioInputItem1ResponsesAudioInputItem1,
+):
+    """`ResponsesAudioInputItem1ResponsesAudioInputItem12`.
+
+    An input item for response creation or compaction, including user
+    media
+    and replay of client or hosted video reads.
+    """
+
+    __upstream_schema__ = "CompactionTriggerItemParam"
+
+
+class ResponsesAudioInputItem1ResponsesAudioInputItem13(
+    ItemReferenceParam,
+    ResponsesAudioInputItem1ResponsesAudioInputItem1,
+):
+    """`ResponsesAudioInputItem1ResponsesAudioInputItem13`.
+
+    An input item for response creation or compaction, including user
+    media
+    and replay of client or hosted video reads.
+    """
+
+    __upstream_schema__ = "ItemReferenceParam"
+
+
+class ResponsesAudioInputItem1ResponsesAudioInputItem14(
+    ProgramItemParam,
+    ResponsesAudioInputItem1ResponsesAudioInputItem1,
+):
+    """`ResponsesAudioInputItem1ResponsesAudioInputItem14`.
+
+    An input item for response creation or compaction, including user
+    media
+    and replay of client or hosted video reads.
+    """
+
+    __upstream_schema__ = "ProgramItemParam"
+
+
 type ServiceTierResponses = (
     Literal[
         "auto", "default", "flex", "scale", "priority", "fast", "ultrafast"
     ]
     | None
 )
+type StorageRoutingParamRoutingKey = Annotated[
+    str,
+    Field(
+        description="Customer-provided routing key for PSP storage.",
+        max_length=128,
+        min_length=1,
+    ),
+]
+
+
+class StorageRoutingParam(BaseAPIType):
+    """Routing for customer-hosted PSP storage.
+
+    Attributes:
+        routing_key: Customer-provided routing key for PSP storage.
+    """
+
+    __upstream_schema__ = "StorageRoutingParam"
+    model_config = ConfigDict(extra="forbid")
+    routing_key: StorageRoutingParamRoutingKey | None | MISSING = MISSING
+
+
 type StreamResponseParamsTemperature = Annotated[
     float,
     Field(
@@ -1071,6 +1236,186 @@ class TextResponseFormatJsonSchema(BaseAPIType):
 type Verbosity = Literal["low", "medium", "high"] | None
 
 
+class VideoDimensionsParam(BaseAPIType):
+    """The output frame dimensions in pixels after cropping."""
+
+    __upstream_schema__ = "VideoDimensionsParam"
+    model_config = ConfigDict(extra="forbid")
+    width: Annotated[int, Field(ge=1, le=4294967295)]
+    height: Annotated[int, Field(ge=1, le=4294967295)]
+
+
+type VideoMetadataCallItemParamVideoId = Annotated[
+    str,
+    Field(
+        description="The client video ID, 1 to 64 UTF-8 bytes.",
+        max_length=64,
+        min_length=1,
+    ),
+]
+type VideoMetadataCallItemParamFileId = Annotated[
+    str,
+    Field(
+        description=(
+            "The uploaded video file ID for server "
+            "execution, 1 to 64 UTF-8 bytes."
+        ),
+        max_length=64,
+        min_length=1,
+    ),
+]
+
+
+class VideoMetadataCallItemParam(BaseAPIType):
+    """A request to return the source video's metadata.
+
+    Attributes:
+        video_id: The client video ID, 1 to 64 UTF-8 bytes.
+        file_id: The uploaded video file ID for server execution, 1
+            to 64 UTF-8 bytes.
+    """
+
+    __upstream_schema__ = "VideoMetadataCallItemParam"
+    model_config = ConfigDict(extra="forbid")
+    call_id: Annotated[str, Field(max_length=64, min_length=1)]
+    type: Literal["video_metadata_call"] = "video_metadata_call"
+    id: Annotated[str, Field(examples=["vmc_123"])]
+    execution: VideoExecution
+    video_id: VideoMetadataCallItemParamVideoId | None | MISSING = MISSING
+    file_id: VideoMetadataCallItemParamFileId | None | MISSING = MISSING
+
+
+type VideoMetadataCallOutputItemParamOutput = Annotated[
+    str, Field(max_length=2000, min_length=1)
+]
+type VideoMetadataParamSourceFps = Annotated[
+    float,
+    Field(
+        description=(
+            "The source frame rate. Required for "
+            "client-executed metadata calls."
+        ),
+        gt=0.0,
+    ),
+]
+
+
+class VideoMetadataParam(BaseAPIType):
+    """Properties of the source video.
+
+    Attributes:
+        source_fps: The source frame rate. Required for
+            client-executed metadata calls.
+    """
+
+    __upstream_schema__ = "VideoMetadataParam"
+    model_config = ConfigDict(extra="forbid")
+    width: Annotated[int, Field(ge=1, le=4294967295)]
+    height: Annotated[int, Field(ge=1, le=4294967295)]
+    duration_seconds: Annotated[float, Field(gt=0.0)]
+    source_fps: VideoMetadataParamSourceFps | None | MISSING = MISSING
+    has_audio: bool
+
+
+type VideoModality = Literal["frames", "audio"]
+type VideoReadCallItemParamVideoId = Annotated[
+    str,
+    Field(
+        description="The client video ID, 1 to 64 UTF-8 bytes.",
+        max_length=64,
+        min_length=1,
+    ),
+]
+type VideoReadCallItemParamFileId = Annotated[
+    str,
+    Field(
+        description=(
+            "The uploaded video file ID for server "
+            "execution, 1 to 64 UTF-8 bytes."
+        ),
+        max_length=64,
+        min_length=1,
+    ),
+]
+type VideoReadCallItemParamCompression = Annotated[
+    float, Field(ge=0.0, le=1.0)
+]
+type VideoReadCallOutputItemParamOutput = Annotated[
+    str,
+    Field(
+        description=(
+            "Return a diagnostic string if the requested "
+            "media could not be read."
+        ),
+        max_length=2000,
+        min_length=1,
+    ),
+]
+
+
+class FieldVideoCropParam(BaseAPIType):
+    """`FieldVideoCropParam` from the OpenAI API.
+
+    A rectangle in full-resolution display pixels measured from the
+    top-left corner of the source. Apply the crop before resizing.
+    """
+
+    __upstream_schema__ = "_VideoCropParam"
+    model_config = ConfigDict(extra="forbid")
+    width: Annotated[int, Field(ge=1, le=4294967295)]
+    height: Annotated[int, Field(ge=1, le=4294967295)]
+    x: Annotated[int, Field(ge=0, le=4294967295)]
+    y: Annotated[int, Field(ge=0, le=4294967295)]
+
+
+class FieldVideoFrameParam(BaseAPIType):
+    """`FieldVideoFrameParam` from the OpenAI API.
+
+    Attributes:
+        timestamp_seconds: The decoded frame's timestamp in source
+            seconds. It must fall in the requested interval,
+            inclusive of the start and exclusive of the end, with the
+            end capped at the source duration.
+        image_url: A PNG or JPEG frame as an inline base64 data URL.
+            Each image may be up to 50 MiB before base64 encoding.
+    """
+
+    __upstream_schema__ = "_VideoFrameParam"
+    model_config = ConfigDict(extra="forbid")
+    timestamp_seconds: Annotated[
+        float,
+        Field(
+            description=(
+                "The decoded frame's timestamp in source "
+                "seconds. It must fall in the requested "
+                "interval, inclusive of the start and exclusive"
+                " of the end, with the end capped at the source"
+                " duration."
+            ),
+            ge=0.0,
+        ),
+    ]
+    image_url: Annotated[
+        str,
+        Field(
+            description=(
+                "A PNG or JPEG frame as an inline base64 data "
+                "URL. Each image may be up to 50 MiB before "
+                "base64 encoding."
+            ),
+            max_length=1073741824,
+            pattern=(
+                "^\\s*data:image/(?:png|jpeg)(?:;[^;,=]+=[^;,]*"
+                ")*;[Bb][Aa][Ss][Ee]64(?:;[^;,=]+=[^;,]*)*,\\s*"
+                "[A-Za-z0-9+/]"
+            ),
+        ),
+    ]
+
+
+type StorageRouting = StorageRoutingParam | None
+
+
 class AccessProgramsParam(BaseAPIType):
     """Domain-specific access programs to use for this request.
 
@@ -1202,6 +1547,34 @@ class CreateModelResponseProperties(BaseAPIType):
     ] = MISSING
 
 
+class ExperimentalReasoningParam(BaseAPIType):
+    """`ExperimentalReasoningParam` from the OpenAI API.
+
+    Attributes:
+        persistent: To enable persistent reasoning, set `deadline` to
+            `"24h"`, enable the `clock` tool, and omit
+            `reasoning.effort` or set it to null. Tool results and
+            mid-turn instructions keep the existing deadline. A new
+            user turn after a final answer starts another 24 hours.
+    """
+
+    __upstream_schema__ = "ExperimentalReasoningParam"
+    model_config = ConfigDict(extra="forbid")
+    persistent: Annotated[
+        PersistentReasoningParam | MISSING,
+        Field(
+            description=(
+                "To enable persistent reasoning, set `deadline`"
+                ' to `"24h"`, enable the `clock` tool, and omit'
+                " `reasoning.effort` or set it to null. Tool "
+                "results and mid-turn instructions keep the "
+                "existing deadline. A new user turn after a "
+                "final answer starts another 24 hours."
+            )
+        ),
+    ] = MISSING
+
+
 type ModelIdsResponses = Annotated[
     ModelIdsShared
     | Literal[
@@ -1228,8 +1601,15 @@ type ModelIdsResponses = Annotated[
         "gpt-rosalind-research",
         "gpt-6-rosalind",
         "gpt-6.2-astra-law",
+        "gpt-6-astra-healthcare",
+        "gpt-6.1-sol-healthcare",
+        "gpt-6.2-astra-healthcare",
+        "gpt-6.2-sol-healthcare",
+        "gpt-6.3-astra-healthcare",
+        "gpt-6.1-terra-healthcare",
+        "gpt-6-luna-healthcare",
     ],
-    Field(examples=["gpt-6.2-astra"]),
+    Field(examples=["gpt-6.3-astra"]),
 ]
 
 
@@ -1310,6 +1690,7 @@ class Reasoning(BaseAPIType):
         mode: Controls the reasoning execution mode for the request.
             When returned on a response, this is the effective
             execution mode.
+        experimental: Experimental reasoning capabilities.
     """
 
     __upstream_schema__ = "Reasoning"
@@ -1325,6 +1706,10 @@ class Reasoning(BaseAPIType):
         ),
     ] = MISSING
     effort: ReasoningEffort | None | MISSING = MISSING
+    experimental: Annotated[
+        ExperimentalReasoningParam | MISSING,
+        Field(description="Experimental reasoning capabilities."),
+    ] = MISSING
     summary: Literal["auto", "concise", "detailed"] | None | MISSING = MISSING
     context: Literal["auto", "current_turn", "all_turns"] | None | MISSING = (
         MISSING
@@ -1332,6 +1717,29 @@ class Reasoning(BaseAPIType):
     generate_summary: (
         Literal["auto", "concise", "detailed"] | None | MISSING
     ) = MISSING
+
+
+class ResponseConfigurationUpdateItemParamReasoning(BaseAPIType):
+    """Update the reasoning settings.
+
+    Attributes:
+        effort: The reasoning effort to use for subsequent responses
+            until another configuration update replaces it.
+    """
+
+    __upstream_schema__ = ()
+    model_config = ConfigDict(extra="forbid")
+    experimental: ExperimentalReasoningParam | MISSING = MISSING
+    effort: Annotated[
+        ReasoningEffort | None | MISSING,
+        Field(
+            description=(
+                "The reasoning effort to use for subsequent "
+                "responses until another\nconfiguration update "
+                "replaces it."
+            )
+        ),
+    ] = MISSING
 
 
 class ResponseConfigurationUpdateItemParamText(BaseAPIType):
@@ -1365,8 +1773,7 @@ class ResponseConfigurationUpdateItemParam(BaseAPIType):
 
     Attributes:
         type: The item type. Always `configuration_update`.
-        reasoning: Updates to reasoning configuration. Only effort is
-            supported.
+        reasoning: Update the reasoning settings.
         text: The text output configuration for subsequent responses.
     """
 
@@ -1379,11 +1786,7 @@ class ResponseConfigurationUpdateItemParam(BaseAPIType):
     ] = "configuration_update"
     reasoning: Annotated[
         ResponseConfigurationUpdateItemParamReasoning | MISSING,
-        Field(
-            description=(
-                "Updates to reasoning configuration. Only effort is supported."
-            )
-        ),
+        Field(description="Update the reasoning settings."),
     ] = MISSING
     text: Annotated[
         ResponseConfigurationUpdateItemParamText | MISSING,
@@ -1399,6 +1802,22 @@ type ResponsePromptVariables = (
     dict[str, str | InputTextContent | InputImageContent | InputFileContent]
     | None
 )
+
+
+class ResponsesAudioInputItem1ResponsesAudioInputItem15(
+    ProgramOutputItemParam,
+    ResponsesAudioInputItem1ResponsesAudioInputItem1,
+):
+    """`ResponsesAudioInputItem1ResponsesAudioInputItem15`.
+
+    An input item for response creation or compaction, including user
+    media
+    and replay of client or hosted video reads.
+    """
+
+    __upstream_schema__ = "ProgramOutputItemParam"
+
+
 type TextResponseFormatConfiguration = Annotated[
     ResponseFormatText
     | TextResponseFormatJsonSchema
@@ -1425,6 +1844,158 @@ type TextResponseFormatConfiguration = Annotated[
         discriminator="type",
     ),
 ]
+
+
+class VideoFrameOptionsParam(BaseAPIType):
+    """Frame sampling, resizing, and crop options for a video read.
+
+    Attributes:
+        fps: The requested frame sampling rate in frames per second.
+        size: The output frame dimensions in pixels after cropping.
+        crop: A rectangle in full-resolution display pixels measured
+            from the top-left corner of the source. Apply the crop
+            before resizing.
+    """
+
+    __upstream_schema__ = "VideoFrameOptionsParam"
+    model_config = ConfigDict(extra="forbid")
+    fps: Annotated[
+        float,
+        Field(
+            description=(
+                "The requested frame sampling rate in frames per second."
+            ),
+            gt=0.0,
+        ),
+    ]
+    size: VideoDimensionsParam | None | MISSING = MISSING
+    crop: FieldVideoCropParam | None | MISSING = MISSING
+
+
+type VideoMediaParamFrames = Annotated[
+    list[FieldVideoFrameParam],
+    Field(
+        description=(
+            "Frames in strictly increasing timestamp order."
+            " For a client read, supply at least one frame "
+            "if frames were requested. For a server read, "
+            "replay the returned media unchanged. The "
+            "requested interval may contain only audio or "
+            "only frames, even when both were requested."
+        ),
+        max_length=16384,
+    ),
+]
+
+
+class VideoMediaParam(BaseAPIType):
+    """Timestamped frames and audio for a requested video interval.
+
+    Attributes:
+        frames: Frames in strictly increasing timestamp order. For a
+            client read, supply at least one frame if frames were
+            requested. For a server read, replay the returned media
+            unchanged. The requested interval may contain only audio
+            or only frames, even when both were requested.
+        prompt_cache_breakpoint: Marks the exact end of a reusable
+            prompt prefix. When `ttl` is omitted, the breakpoint
+            inherits the request's `prompt_cache_options.ttl`; the
+            boundary is not rounded to a token block.
+    """
+
+    __upstream_schema__ = "VideoMediaParam"
+    model_config = ConfigDict(extra="forbid")
+    frames: VideoMediaParamFrames | None | MISSING = MISSING
+    audio: FieldVideoAudioParam | None | MISSING = MISSING
+    prompt_cache_breakpoint: PromptCacheBreakpointParam | None | MISSING = (
+        MISSING
+    )
+
+
+class VideoMetadataCallOutputItemParam(BaseAPIType):
+    """`VideoMetadataCallOutputItemParam` from the OpenAI API.
+
+    Source video metadata or a diagnostic from a server metadata
+    call.
+
+    Attributes:
+        output: Properties of the source video.
+    """
+
+    __upstream_schema__ = "VideoMetadataCallOutputItemParam"
+    model_config = ConfigDict(extra="forbid")
+    call_id: Annotated[str, Field(max_length=64, min_length=1)]
+    type: Literal["video_metadata_call_output"] = "video_metadata_call_output"
+    id: str | None | MISSING = MISSING
+    execution: VideoExecution | MISSING = MISSING
+    output: VideoMetadataParam | VideoMetadataCallOutputItemParamOutput
+
+
+class VideoReadCallItemParam(BaseAPIType):
+    """A request to read an interval of video.
+
+    Only completed calls can be replayed.
+
+    Attributes:
+        video_id: The client video ID, 1 to 64 UTF-8 bytes.
+        file_id: The uploaded video file ID for server execution, 1
+            to 64 UTF-8 bytes.
+        frames: Frame sampling, resizing, and crop options for a
+            video read.
+    """
+
+    __upstream_schema__ = "VideoReadCallItemParam"
+    model_config = ConfigDict(extra="forbid")
+    call_id: Annotated[str, Field(max_length=64, min_length=1)]
+    type: Literal["video_read_call"] = "video_read_call"
+    id: Annotated[str, Field(examples=["vrc_123"])]
+    video_id: VideoReadCallItemParamVideoId | None | MISSING = MISSING
+    file_id: VideoReadCallItemParamFileId | None | MISSING = MISSING
+    compression: VideoReadCallItemParamCompression | None | MISSING = MISSING
+    frames: VideoFrameOptionsParam | None | MISSING = MISSING
+    status: Literal["completed"] = "completed"
+    execution: VideoExecution
+    start_seconds: Annotated[float, Field(ge=0.0)]
+    end_seconds: Annotated[float, Field(gt=0.0)]
+    modalities: Annotated[
+        list[VideoModality], Field(max_length=2, min_length=1)
+    ]
+
+
+class VideoReadCallOutputItemParam(BaseAPIType):
+    """Media or a diagnostic supplied in response to a video read call.
+
+    Attributes:
+        status: The tool finished processing the call and returned
+            media or a diagnostic.
+        output: Return a diagnostic string if the requested media
+            could not be read.
+    """
+
+    __upstream_schema__ = "VideoReadCallOutputItemParam"
+    model_config = ConfigDict(extra="forbid")
+    call_id: Annotated[str, Field(max_length=64, min_length=1)]
+    type: Literal["video_read_call_output"] = "video_read_call_output"
+    id: str | None | MISSING = MISSING
+    execution: VideoExecution
+    status: Annotated[
+        Literal["completed"],
+        Field(
+            description=(
+                "The tool finished processing the call and "
+                "returned media or a diagnostic."
+            )
+        ),
+    ] = "completed"
+    output: Annotated[
+        VideoMediaParam | VideoReadCallOutputItemParamOutput,
+        Field(
+            description=(
+                "Return a diagnostic string if the requested "
+                "media could not be read."
+            )
+        ),
+    ]
 
 
 class ModerationParam(BaseAPIType):
@@ -1458,8 +2029,10 @@ class ModerationParam(BaseAPIType):
 class PromptPrompt(BaseAPIType):
     """Reference to a prompt template and its variables.
 
-    [Learn
-    more](https://developers.openai.com/api/docs/guides/text?api-mode=responses#version-prompts-in-code).
+    This field is deprecated in favor of [prompts in application
+    code](https://developers.openai.com/api/docs/guides/prompting/migrate-from-prompt-object).
+    OpenAI scheduled the shutdown of saved prompts for November 30,
+    2026.
 
     Attributes:
         id: The unique identifier of the prompt template to use.
@@ -1503,16 +2076,254 @@ class ResponseTextParam(BaseAPIType):
     verbosity: Verbosity | None | MISSING = MISSING
 
 
+type VideoInputItemParam = Annotated[
+    VideoMetadataCallItemParam
+    | VideoReadCallItemParam
+    | VideoMetadataCallOutputItemParam
+    | VideoReadCallOutputItemParam,
+    Field(
+        description=(
+            "A client or server video call or result in the input history."
+        ),
+        discriminator="type",
+    ),
+]
+
+
+class CreateResponseProperties(BaseAPIType):
+    """`CreateResponseProperties` from the OpenAI API.
+
+    Attributes:
+        temperature: What sampling temperature to use, between 0 and
+            2. Higher values like 0.8 will make the output more
+            random, while lower values like 0.2 will make it more
+            focused and deterministic. We generally recommend
+            altering this or `top_p` but not both.
+        top_p: An alternative to sampling with temperature, called
+            nucleus sampling, where the model considers the results
+            of the tokens with top_p probability mass. So 0.1 means
+            only the tokens comprising the top 10% probability mass
+            are considered.
+        user: This field is being replaced by `safety_identifier` and
+            `prompt_cache_key`. Use `prompt_cache_key` instead to
+            maintain caching optimizations. A stable identifier for
+            your end-users. Used to boost cache hit rates by better
+            bucketing similar requests and to help OpenAI detect and
+            prevent abuse. [Learn
+    more](https://developers.openai.com/api/docs/guides/safety-best-practices#implement-safety-identifiers).
+        safety_identifier: A stable identifier used to help detect
+            users of your application that may be violating OpenAI's
+            usage policies. The IDs should be a string that uniquely
+            identifies each user, with a maximum length of 128
+            characters. We recommend hashing their username or email
+            address, in order to avoid sending us any identifying
+            information. [Learn
+    more](https://developers.openai.com/api/docs/guides/safety-best-practices#implement-safety-identifiers).
+        model: Model ID used to generate the response, like
+            `gpt-6.3-astra`. OpenAI offers a wide range of models
+            with different capabilities, performance characteristics,
+            and price points. Refer to the [model
+            guide](https://developers.openai.com/api/docs/models) to
+            browse and compare available models. The Daybreak Blue
+            and Daybreak Red latest aliases are deprecated. For
+            organizations with an approved exception, retirement is
+            scheduled for 2026-12-14. Use a supported explicit model
+            ID available to your project. For response creation
+            requests, choose an access_programs.cyber value
+            compatible with the model and your approved access. See
+            https://developers.openai.com/api/docs/guides/daybreak.
+        text: Configuration options for a text response from the
+            model. Can be plain text or structured JSON data. Learn
+            more: - [Text inputs and
+    outputs](https://developers.openai.com/api/docs/guides/text)
+            - [Structured
+    Outputs](https://developers.openai.com/api/docs/guides/structured-outputs)
+        tools: An array of tools the model may call while generating
+            a response. You can specify which tool to use by setting
+            the `tool_choice` parameter.
+        tool_choice: How the model should select which tool (or
+            tools) to use when generating a response. See the `tools`
+            parameter to see how to specify which tools the model can
+            call.
+        background_options: Options for background execution on HTTP
+            requests. The `2h` and `8h` completion windows require
+            `background: true`, Standard processing, and `stream:
+            false` or omitted.
+        access_programs: Domain-specific access programs to use for
+            this request.
+        image: Request level image options.
+        prompt_cache_options: Options for prompt caching. Supported
+            for `gpt-5.6` and later models. By default, OpenAI
+            automatically chooses one implicit cache breakpoint. You
+            can add explicit breakpoints to content blocks with
+            `prompt_cache_breakpoint`. Each request can write up to
+            four breakpoints. For cache matching, OpenAI considers up
+            to the latest 80 breakpoints in the conversation, without
+            a content-block lookback limit. Set `mode` to `explicit`
+            to disable the implicit breakpoint. The `ttl` defaults to
+            `30m`. Supported lifetimes depend on the API. See the
+            [prompt caching
+    guide](https://developers.openai.com/api/docs/guides/prompt-caching)
+            for current details.
+        reasoning: Configuration options for [reasoning
+    models](https://developers.openai.com/api/docs/guides/reasoning).
+        include: Specify additional output data to include in the
+            model response. Currently supported values are: -
+            `web_search_call.results`: Include the search results of
+            the web search tool call. -
+            `web_search_call.action.sources`: Include the sources of
+            the web search tool call. -
+            `code_interpreter_call.outputs`: Includes the outputs of
+            python code execution in code interpreter tool call
+            items. - `computer_call_output.output.image_url`: Include
+            image urls from the computer call output. -
+            `file_search_call.results`: Include the search results of
+            the file search tool call. -
+            `message.input_image.image_url`: Include image urls from
+            the input message. - `message.output_text.logprobs`:
+            Include logprobs with assistant messages. -
+            `reasoning.encrypted_content`: Includes an encrypted
+            version of reasoning tokens in reasoning item outputs.
+            This enables reasoning items to be used in multi-turn
+            conversations when using the Responses API statelessly
+            (like when the `store` parameter is set to `false`, or
+            when an organization is enrolled in the zero data
+            retention program).
+        moderation: Configuration for running moderation on the input
+            and output of this response.
+        conversation: The conversation that this response belongs to.
+            Items from this conversation are prepended to
+            `input_items` for this response request. Input items and
+            output items from this response are automatically added
+            to this conversation after this response completes.
+        context_management: Context management configuration for this
+            request.
+        max_output_tokens: An upper bound for the number of tokens
+            that can be generated for a response, including visible
+            output tokens and [reasoning
+    tokens](https://developers.openai.com/api/docs/guides/reasoning).
+    """
+
+    __upstream_schema__ = "CreateResponseProperties"
+    model_config = ConfigDict(extra="forbid")
+    metadata: Metadata | None | MISSING = MISSING
+    top_logprobs: TopLogprobs | MISSING = MISSING
+    temperature: CreateResponsePropertiesTemperature | None | MISSING = MISSING
+    top_p: CreateResponsePropertiesTopP | None | MISSING = MISSING
+    user: Annotated[
+        str | None | MISSING,
+        Field(
+            deprecated=True,
+            description=(
+                "This field is being replaced by "
+                "`safety_identifier` and `prompt_cache_key`. "
+                "Use `prompt_cache_key` instead to maintain "
+                "caching optimizations.\nA stable identifier "
+                "for your end-users.\nUsed to boost cache hit "
+                "rates by better bucketing similar requests and"
+                "  to help OpenAI detect and prevent abuse. "
+                "[Learn "
+                "more](https://developers.openai.com/api/docs/g"
+                "uides/safety-best-practices#implement-safety-i"
+                "dentifiers)."
+            ),
+            examples=["user-1234"],
+        ),
+    ] = MISSING
+    safety_identifier: (
+        CreateResponsePropertiesSafetyIdentifier | None | MISSING
+    ) = MISSING
+    prompt_cache_key: str | None | MISSING = MISSING
+    prompt_cache_retention: Annotated[
+        Literal["in_memory", "24h"] | None | MISSING, Field(deprecated=True)
+    ] = MISSING
+    previous_response_id: str | None | MISSING = MISSING
+    model: Annotated[
+        ModelIdsResponses | MISSING,
+        Field(
+            description=(
+                "Model ID used to generate the response, like "
+                "`gpt-6.3-astra`. OpenAI\noffers a wide range "
+                "of models with different capabilities, "
+                "performance\ncharacteristics, and price "
+                "points. Refer to the [model "
+                "guide](https://developers.openai.com/api/docs/"
+                "models)\nto browse and compare available "
+                "models.\n\nThe Daybreak Blue and Daybreak Red "
+                "latest aliases are deprecated. For\n"
+                "organizations with an approved exception, "
+                "retirement is scheduled for 2026-12-14. Use a"
+                "\nsupported explicit model ID available to "
+                "your project. For response creation requests,"
+                "\nchoose an access_programs.cyber value "
+                "compatible with the model and your approved "
+                "access.\nSee "
+                "https://developers.openai.com/api/docs/guides/"
+                "daybreak."
+            )
+        ),
+    ] = MISSING
+    background: bool | None | MISSING = MISSING
+    max_tool_calls: int | None | MISSING = MISSING
+    text: ResponseTextParam | MISSING = MISSING
+    tools: ToolsArray | MISSING = MISSING
+    tool_choice: ToolChoiceParam | MISSING = MISSING
+    prompt: Annotated[Prompt | None | MISSING, Field(deprecated=True)] = (
+        MISSING
+    )
+    background_options: Annotated[
+        BackgroundOptionsParam | MISSING,
+        Field(
+            description=(
+                "Options for background execution on HTTP "
+                "requests. The `2h` and `8h`\ncompletion "
+                "windows require `background: true`, Standard "
+                "processing,\nand `stream: false` or omitted."
+            )
+        ),
+    ] = MISSING
+    access_programs: AccessProgramsParam | MISSING = MISSING
+    storage_routing: StorageRouting | None | MISSING = MISSING
+    image: ImageOptionsParam | MISSING = MISSING
+    prompt_cache_options: ResponsePromptCacheOptionsParam | MISSING = MISSING
+    service_tier: ServiceTierResponses | None | MISSING = MISSING
+    truncation: Annotated[
+        Literal["auto", "disabled"] | None | MISSING, Field(deprecated=True)
+    ] = MISSING
+    reasoning: Reasoning | None | MISSING = MISSING
+    include: list[IncludeEnum] | None | MISSING = MISSING
+    parallel_tool_calls: bool | None | MISSING = MISSING
+    store: bool | None | MISSING = MISSING
+    instructions: str | None | MISSING = MISSING
+    moderation: ModerationParam | None | MISSING = MISSING
+    stream: bool | None | MISSING = MISSING
+    stream_options: ResponseStreamOptions | None | MISSING = MISSING
+    conversation: ConversationParam | None | MISSING = MISSING
+    context_management: (
+        CreateResponsePropertiesContextManagement | None | MISSING
+    ) = MISSING
+    max_output_tokens: (
+        CreateResponsePropertiesMaxOutputTokens | None | MISSING
+    ) = MISSING
+
+
 class ResponseProperties(BaseAPIType):
     """`ResponseProperties` from the OpenAI API.
 
     Attributes:
         model: Model ID used to generate the response, like
-            `gpt-6.2-astra`. OpenAI offers a wide range of models
+            `gpt-6.3-astra`. OpenAI offers a wide range of models
             with different capabilities, performance characteristics,
             and price points. Refer to the [model
             guide](https://developers.openai.com/api/docs/models) to
-            browse and compare available models.
+            browse and compare available models. The Daybreak Blue
+            and Daybreak Red latest aliases are deprecated. For
+            organizations with an approved exception, retirement is
+            scheduled for 2026-12-14. Use a supported explicit model
+            ID available to your project. For response creation
+            requests, choose an access_programs.cyber value
+            compatible with the model and your approved access. See
+            https://developers.openai.com/api/docs/guides/daybreak.
         text: Configuration options for a text response from the
             model. Can be plain text or structured JSON data. Learn
             more: - [Text inputs and
@@ -1536,13 +2347,23 @@ class ResponseProperties(BaseAPIType):
         Field(
             description=(
                 "Model ID used to generate the response, like "
-                "`gpt-6.2-astra`. OpenAI\noffers a wide range "
+                "`gpt-6.3-astra`. OpenAI\noffers a wide range "
                 "of models with different capabilities, "
                 "performance\ncharacteristics, and price "
                 "points. Refer to the [model "
                 "guide](https://developers.openai.com/api/docs/"
                 "models)\nto browse and compare available "
-                "models."
+                "models.\n\nThe Daybreak Blue and Daybreak Red "
+                "latest aliases are deprecated. For\n"
+                "organizations with an approved exception, "
+                "retirement is scheduled for 2026-12-14. Use a"
+                "\nsupported explicit model ID available to "
+                "your project. For response creation requests,"
+                "\nchoose an access_programs.cyber value "
+                "compatible with the model and your approved "
+                "access.\nSee "
+                "https://developers.openai.com/api/docs/guides/"
+                "daybreak."
             )
         ),
     ] = MISSING
@@ -1551,9 +2372,39 @@ class ResponseProperties(BaseAPIType):
     text: ResponseTextParam | MISSING = MISSING
     tools: ToolsArray | MISSING = MISSING
     tool_choice: ToolChoiceParam | MISSING = MISSING
-    prompt: Prompt | None | MISSING = MISSING
+    prompt: Annotated[Prompt | None | MISSING, Field(deprecated=True)] = (
+        MISSING
+    )
 
 
+class ResponsesAudioInputItem1ResponsesAudioInputItem11(
+    EasyInputMessage,
+    ResponsesAudioInputItem1ResponsesAudioInputItem1,
+):
+    """`ResponsesAudioInputItem1ResponsesAudioInputItem11`.
+
+    An input item for response creation or compaction, including user
+    media
+    and replay of client or hosted video reads.
+    """
+
+    __upstream_schema__ = "EasyInputMessage"
+
+
+type ResponsesAudioInputItem1 = Annotated[
+    ResponsesAudioInputItem1ResponsesAudioInputItem11
+    | ResponsesAudioInputItem1ResponsesAudioInputItem12
+    | ResponsesAudioInputItem1ResponsesAudioInputItem13
+    | ResponsesAudioInputItem1ResponsesAudioInputItem14
+    | ResponsesAudioInputItem1ResponsesAudioInputItem15,
+    Field(
+        description=(
+            "An input item for response creation or "
+            "compaction, including user media and replay of"
+            " client or hosted video reads."
+        )
+    ),
+]
 type InputItem = (
     EasyInputMessage
     | InputMessage
@@ -1569,11 +2420,13 @@ type InputItem = (
     | AdditionalToolsItemParam
     | ResponseConfigurationUpdateItemParam
     | ReasoningItem
+    | ReasoningDeadlineItemParam
+    | CurrentTimeReminderItemParam
+    | ClockCallItemParam
+    | ClockCallOutputItemParam
     | CompactionSummaryItemParam
     | ImageGenToolCall
     | CodeInterpreterToolCall
-    | LocalShellToolCall
-    | LocalShellToolCallOutput
     | FunctionShellCallItemParam
     | FunctionShellCallOutputItemParam
     | ApplyPatchToolCallItemParam
@@ -1589,26 +2442,6 @@ type InputItem = (
     | ProgramItemParam
     | ProgramOutputItemParam
 )
-type InputParam = Annotated[
-    str | list[InputItem],
-    Field(
-        description=(
-            "Text, image, or file inputs to the model, used"
-            " to generate a response.\n\nLearn more:\n- "
-            "[Text inputs and "
-            "outputs](https://developers.openai.com/api/doc"
-            "s/guides/text)\n- [Image "
-            "inputs](https://developers.openai.com/api/docs"
-            "/guides/images-vision)\n- [File "
-            "inputs](https://developers.openai.com/api/docs"
-            "/guides/file-inputs)\n- [Conversation "
-            "state](https://developers.openai.com/api/docs/"
-            "guides/conversation-state)\n- [Function "
-            "calling](https://developers.openai.com/api/doc"
-            "s/guides/function-calling)"
-        )
-    ),
-]
 type Item = Annotated[
     InputMessage
     | OutputMessage
@@ -1623,11 +2456,13 @@ type Item = Annotated[
     | AdditionalToolsItemParam
     | ResponseConfigurationUpdateItemParam
     | ReasoningItem
+    | ReasoningDeadlineItemParam
+    | CurrentTimeReminderItemParam
+    | ClockCallItemParam
+    | ClockCallOutputItemParam
     | CompactionSummaryItemParam
     | ImageGenToolCall
     | CodeInterpreterToolCall
-    | LocalShellToolCall
-    | LocalShellToolCallOutput
     | FunctionShellCallItemParam
     | FunctionShellCallOutputItemParam
     | ApplyPatchToolCallItemParam
@@ -1639,6 +2474,38 @@ type Item = Annotated[
     | CustomToolCallOutput
     | CustomToolCall,
     Field(description="Content item used to generate a response."),
+]
+type ResponsesAudioInputItem = Annotated[
+    ResponsesAudioUserMessage
+    | ResponsesAudioInputItem1
+    | VideoInputItemParam
+    | EasyInputMessage,
+    Field(
+        description=(
+            "An input item for response creation or "
+            "compaction, including user media and replay of"
+            " client or hosted video reads."
+        )
+    ),
+]
+type InputParam = Annotated[
+    str | list[InputItem] | list[ResponsesAudioInputItem],
+    Field(
+        description=(
+            "Text, image, file, audio, or video inputs used"
+            " to generate a response. Audio parts are\n"
+            "accepted only in a user message's content "
+            "array. For each `input_audio` part,\nsupply "
+            "exactly one of `audio_url` (a base64 data URL)"
+            " or `file_id` (an uploaded\naudio file). "
+            "Remote audio URLs are not supported. For "
+            "video, set the same\n`execution` on "
+            "`video_read` and each new "
+            "`input_video_reference`. Use `file_id`\nfor "
+            "server execution or `video_id` for client "
+            "execution."
+        )
+    ),
 ]
 
 
@@ -1672,11 +2539,18 @@ class StreamResponseParams(BaseAPIType):
             information. [Learn
     more](https://developers.openai.com/api/docs/guides/safety-best-practices#implement-safety-identifiers).
         model: Model ID used to generate the response, like
-            `gpt-6.2-astra`. OpenAI offers a wide range of models
+            `gpt-6.3-astra`. OpenAI offers a wide range of models
             with different capabilities, performance characteristics,
             and price points. Refer to the [model
             guide](https://developers.openai.com/api/docs/models) to
-            browse and compare available models.
+            browse and compare available models. The Daybreak Blue
+            and Daybreak Red latest aliases are deprecated. For
+            organizations with an approved exception, retirement is
+            scheduled for 2026-12-14. Use a supported explicit model
+            ID available to your project. For response creation
+            requests, choose an access_programs.cyber value
+            compatible with the model and your approved access. See
+            https://developers.openai.com/api/docs/guides/daybreak.
         text: Configuration options for a text response from the
             model. Can be plain text or structured JSON data. Learn
             more: - [Text inputs and
@@ -1690,6 +2564,10 @@ class StreamResponseParams(BaseAPIType):
             tools) to use when generating a response. See the `tools`
             parameter to see how to specify which tools the model can
             call.
+        background_options: Options for background execution on HTTP
+            requests. The `2h` and `8h` completion windows require
+            `background: true`, Standard processing, and `stream:
+            false` or omitted.
         access_programs: Domain-specific access programs to use for
             this request.
         image: Request level image options.
@@ -1708,8 +2586,6 @@ class StreamResponseParams(BaseAPIType):
             for current details.
         reasoning: Configuration options for [reasoning
     models](https://developers.openai.com/api/docs/guides/reasoning).
-        input: Text, image, or file inputs to the model, used to
-            generate a response.
         include: Specify additional output data to include in the
             model response. Currently supported values are: -
             `web_search_call.results`: Include the search results of
@@ -1734,10 +2610,6 @@ class StreamResponseParams(BaseAPIType):
             retention program).
         moderation: Configuration for running moderation on the input
             and output of this response.
-        background_options: Options for background execution on HTTP
-            requests. The `2h` and `8h` completion windows require
-            `background: true`, Standard processing, and `stream:
-            false` or omitted.
         conversation: The conversation that this response belongs to.
             Items from this conversation are prepended to
             `input_items` for this response request. Input items and
@@ -1749,6 +2621,15 @@ class StreamResponseParams(BaseAPIType):
             that can be generated for a response, including visible
             output tokens and [reasoning
     tokens](https://developers.openai.com/api/docs/guides/reasoning).
+        input: Text, image, file, audio, or video inputs used to
+            generate a response. Audio parts are accepted only in a
+            user message's content array. For each `input_audio`
+            part, supply exactly one of `audio_url` (a base64 data
+            URL) or `file_id` (an uploaded audio file). Remote audio
+            URLs are not supported. For video, set the same
+            `execution` on `video_read` and each new
+            `input_video_reference`. Use `file_id` for server
+            execution or `video_id` for client execution.
     """
 
     __upstream_schema__ = "StreamResponseParams"
@@ -1790,13 +2671,23 @@ class StreamResponseParams(BaseAPIType):
         Field(
             description=(
                 "Model ID used to generate the response, like "
-                "`gpt-6.2-astra`. OpenAI\noffers a wide range "
+                "`gpt-6.3-astra`. OpenAI\noffers a wide range "
                 "of models with different capabilities, "
                 "performance\ncharacteristics, and price "
                 "points. Refer to the [model "
                 "guide](https://developers.openai.com/api/docs/"
                 "models)\nto browse and compare available "
-                "models."
+                "models.\n\nThe Daybreak Blue and Daybreak Red "
+                "latest aliases are deprecated. For\n"
+                "organizations with an approved exception, "
+                "retirement is scheduled for 2026-12-14. Use a"
+                "\nsupported explicit model ID available to "
+                "your project. For response creation requests,"
+                "\nchoose an access_programs.cyber value "
+                "compatible with the model and your approved "
+                "access.\nSee "
+                "https://developers.openai.com/api/docs/guides/"
+                "daybreak."
             )
         ),
     ] = MISSING
@@ -1805,21 +2696,9 @@ class StreamResponseParams(BaseAPIType):
     text: ResponseTextParam | MISSING = MISSING
     tools: ToolsArray | MISSING = MISSING
     tool_choice: ToolChoiceParam | MISSING = MISSING
-    prompt: Prompt | None | MISSING = MISSING
-    access_programs: AccessProgramsParam | MISSING = MISSING
-    image: ImageOptionsParam | MISSING = MISSING
-    prompt_cache_options: ResponsePromptCacheOptionsParam | MISSING = MISSING
-    service_tier: ServiceTierResponses | None | MISSING = MISSING
-    truncation: Annotated[
-        Literal["auto", "disabled"] | None | MISSING, Field(deprecated=True)
-    ] = MISSING
-    reasoning: Reasoning | None | MISSING = MISSING
-    input: InputParam | MISSING = MISSING
-    include: list[IncludeEnum] | None | MISSING = MISSING
-    parallel_tool_calls: bool | None | MISSING = MISSING
-    store: bool | None | MISSING = MISSING
-    instructions: str | None | MISSING = MISSING
-    moderation: ModerationParam | None | MISSING = MISSING
+    prompt: Annotated[Prompt | None | MISSING, Field(deprecated=True)] = (
+        MISSING
+    )
     background_options: Annotated[
         BackgroundOptionsParam | MISSING,
         Field(
@@ -1831,6 +2710,20 @@ class StreamResponseParams(BaseAPIType):
             )
         ),
     ] = MISSING
+    access_programs: AccessProgramsParam | MISSING = MISSING
+    storage_routing: StorageRouting | None | MISSING = MISSING
+    image: ImageOptionsParam | MISSING = MISSING
+    prompt_cache_options: ResponsePromptCacheOptionsParam | MISSING = MISSING
+    service_tier: ServiceTierResponses | None | MISSING = MISSING
+    truncation: Annotated[
+        Literal["auto", "disabled"] | None | MISSING, Field(deprecated=True)
+    ] = MISSING
+    reasoning: Reasoning | None | MISSING = MISSING
+    include: list[IncludeEnum] | None | MISSING = MISSING
+    parallel_tool_calls: bool | None | MISSING = MISSING
+    store: bool | None | MISSING = MISSING
+    instructions: str | None | MISSING = MISSING
+    moderation: ModerationParam | None | MISSING = MISSING
     stream: Literal[True] = True
     stream_options: ResponseStreamOptions | None | MISSING = MISSING
     conversation: ConversationParam | None | MISSING = MISSING
@@ -1840,6 +2733,7 @@ class StreamResponseParams(BaseAPIType):
     max_output_tokens: StreamResponseParamsMaxOutputTokens | None | MISSING = (
         MISSING
     )
+    input: InputParam | MISSING = MISSING
 
 
 class CreateResponse(BaseAPIType):
@@ -1872,11 +2766,18 @@ class CreateResponse(BaseAPIType):
             information. [Learn
     more](https://developers.openai.com/api/docs/guides/safety-best-practices#implement-safety-identifiers).
         model: Model ID used to generate the response, like
-            `gpt-6.2-astra`. OpenAI offers a wide range of models
+            `gpt-6.3-astra`. OpenAI offers a wide range of models
             with different capabilities, performance characteristics,
             and price points. Refer to the [model
             guide](https://developers.openai.com/api/docs/models) to
-            browse and compare available models.
+            browse and compare available models. The Daybreak Blue
+            and Daybreak Red latest aliases are deprecated. For
+            organizations with an approved exception, retirement is
+            scheduled for 2026-12-14. Use a supported explicit model
+            ID available to your project. For response creation
+            requests, choose an access_programs.cyber value
+            compatible with the model and your approved access. See
+            https://developers.openai.com/api/docs/guides/daybreak.
         text: Configuration options for a text response from the
             model. Can be plain text or structured JSON data. Learn
             more: - [Text inputs and
@@ -1890,6 +2791,10 @@ class CreateResponse(BaseAPIType):
             tools) to use when generating a response. See the `tools`
             parameter to see how to specify which tools the model can
             call.
+        background_options: Options for background execution on HTTP
+            requests. The `2h` and `8h` completion windows require
+            `background: true`, Standard processing, and `stream:
+            false` or omitted.
         access_programs: Domain-specific access programs to use for
             this request.
         image: Request level image options.
@@ -1908,8 +2813,6 @@ class CreateResponse(BaseAPIType):
             for current details.
         reasoning: Configuration options for [reasoning
     models](https://developers.openai.com/api/docs/guides/reasoning).
-        input: Text, image, or file inputs to the model, used to
-            generate a response.
         include: Specify additional output data to include in the
             model response. Currently supported values are: -
             `web_search_call.results`: Include the search results of
@@ -1934,10 +2837,6 @@ class CreateResponse(BaseAPIType):
             retention program).
         moderation: Configuration for running moderation on the input
             and output of this response.
-        background_options: Options for background execution on HTTP
-            requests. The `2h` and `8h` completion windows require
-            `background: true`, Standard processing, and `stream:
-            false` or omitted.
         conversation: The conversation that this response belongs to.
             Items from this conversation are prepended to
             `input_items` for this response request. Input items and
@@ -1949,6 +2848,15 @@ class CreateResponse(BaseAPIType):
             that can be generated for a response, including visible
             output tokens and [reasoning
     tokens](https://developers.openai.com/api/docs/guides/reasoning).
+        input: Text, image, file, audio, or video inputs used to
+            generate a response. Audio parts are accepted only in a
+            user message's content array. For each `input_audio`
+            part, supply exactly one of `audio_url` (a base64 data
+            URL) or `file_id` (an uploaded audio file). Remote audio
+            URLs are not supported. For video, set the same
+            `execution` on `video_read` and each new
+            `input_video_reference`. Use `file_id` for server
+            execution or `video_id` for client execution.
     """
 
     __upstream_schema__ = "CreateResponse"
@@ -1990,13 +2898,23 @@ class CreateResponse(BaseAPIType):
         Field(
             description=(
                 "Model ID used to generate the response, like "
-                "`gpt-6.2-astra`. OpenAI\noffers a wide range "
+                "`gpt-6.3-astra`. OpenAI\noffers a wide range "
                 "of models with different capabilities, "
                 "performance\ncharacteristics, and price "
                 "points. Refer to the [model "
                 "guide](https://developers.openai.com/api/docs/"
                 "models)\nto browse and compare available "
-                "models."
+                "models.\n\nThe Daybreak Blue and Daybreak Red "
+                "latest aliases are deprecated. For\n"
+                "organizations with an approved exception, "
+                "retirement is scheduled for 2026-12-14. Use a"
+                "\nsupported explicit model ID available to "
+                "your project. For response creation requests,"
+                "\nchoose an access_programs.cyber value "
+                "compatible with the model and your approved "
+                "access.\nSee "
+                "https://developers.openai.com/api/docs/guides/"
+                "daybreak."
             )
         ),
     ] = MISSING
@@ -2005,21 +2923,9 @@ class CreateResponse(BaseAPIType):
     text: ResponseTextParam | MISSING = MISSING
     tools: ToolsArray | MISSING = MISSING
     tool_choice: ToolChoiceParam | MISSING = MISSING
-    prompt: Prompt | None | MISSING = MISSING
-    access_programs: AccessProgramsParam | MISSING = MISSING
-    image: ImageOptionsParam | MISSING = MISSING
-    prompt_cache_options: ResponsePromptCacheOptionsParam | MISSING = MISSING
-    service_tier: ServiceTierResponses | None | MISSING = MISSING
-    truncation: Annotated[
-        Literal["auto", "disabled"] | None | MISSING, Field(deprecated=True)
-    ] = MISSING
-    reasoning: Reasoning | None | MISSING = MISSING
-    input: InputParam | MISSING = MISSING
-    include: list[IncludeEnum] | None | MISSING = MISSING
-    parallel_tool_calls: bool | None | MISSING = MISSING
-    store: bool | None | MISSING = MISSING
-    instructions: str | None | MISSING = MISSING
-    moderation: ModerationParam | None | MISSING = MISSING
+    prompt: Annotated[Prompt | None | MISSING, Field(deprecated=True)] = (
+        MISSING
+    )
     background_options: Annotated[
         BackgroundOptionsParam | MISSING,
         Field(
@@ -2031,6 +2937,20 @@ class CreateResponse(BaseAPIType):
             )
         ),
     ] = MISSING
+    access_programs: AccessProgramsParam | MISSING = MISSING
+    storage_routing: StorageRouting | None | MISSING = MISSING
+    image: ImageOptionsParam | MISSING = MISSING
+    prompt_cache_options: ResponsePromptCacheOptionsParam | MISSING = MISSING
+    service_tier: ServiceTierResponses | None | MISSING = MISSING
+    truncation: Annotated[
+        Literal["auto", "disabled"] | None | MISSING, Field(deprecated=True)
+    ] = MISSING
+    reasoning: Reasoning | None | MISSING = MISSING
+    include: list[IncludeEnum] | None | MISSING = MISSING
+    parallel_tool_calls: bool | None | MISSING = MISSING
+    store: bool | None | MISSING = MISSING
+    instructions: str | None | MISSING = MISSING
+    moderation: ModerationParam | None | MISSING = MISSING
     stream: bool | None | MISSING = MISSING
     stream_options: ResponseStreamOptions | None | MISSING = MISSING
     conversation: ConversationParam | None | MISSING = MISSING
@@ -2038,6 +2958,7 @@ class CreateResponse(BaseAPIType):
         MISSING
     )
     max_output_tokens: CreateResponseMaxOutputTokens | None | MISSING = MISSING
+    input: InputParam | MISSING = MISSING
 
 
 class CreateResponseParams(BaseAPIType):
@@ -2070,11 +2991,18 @@ class CreateResponseParams(BaseAPIType):
             information. [Learn
     more](https://developers.openai.com/api/docs/guides/safety-best-practices#implement-safety-identifiers).
         model: Model ID used to generate the response, like
-            `gpt-6.2-astra`. OpenAI offers a wide range of models
+            `gpt-6.3-astra`. OpenAI offers a wide range of models
             with different capabilities, performance characteristics,
             and price points. Refer to the [model
             guide](https://developers.openai.com/api/docs/models) to
-            browse and compare available models.
+            browse and compare available models. The Daybreak Blue
+            and Daybreak Red latest aliases are deprecated. For
+            organizations with an approved exception, retirement is
+            scheduled for 2026-12-14. Use a supported explicit model
+            ID available to your project. For response creation
+            requests, choose an access_programs.cyber value
+            compatible with the model and your approved access. See
+            https://developers.openai.com/api/docs/guides/daybreak.
         text: Configuration options for a text response from the
             model. Can be plain text or structured JSON data. Learn
             more: - [Text inputs and
@@ -2088,6 +3016,10 @@ class CreateResponseParams(BaseAPIType):
             tools) to use when generating a response. See the `tools`
             parameter to see how to specify which tools the model can
             call.
+        background_options: Options for background execution on HTTP
+            requests. The `2h` and `8h` completion windows require
+            `background: true`, Standard processing, and `stream:
+            false` or omitted.
         access_programs: Domain-specific access programs to use for
             this request.
         image: Request level image options.
@@ -2106,8 +3038,6 @@ class CreateResponseParams(BaseAPIType):
             for current details.
         reasoning: Configuration options for [reasoning
     models](https://developers.openai.com/api/docs/guides/reasoning).
-        input: Text, image, or file inputs to the model, used to
-            generate a response.
         include: Specify additional output data to include in the
             model response. Currently supported values are: -
             `web_search_call.results`: Include the search results of
@@ -2132,10 +3062,6 @@ class CreateResponseParams(BaseAPIType):
             retention program).
         moderation: Configuration for running moderation on the input
             and output of this response.
-        background_options: Options for background execution on HTTP
-            requests. The `2h` and `8h` completion windows require
-            `background: true`, Standard processing, and `stream:
-            false` or omitted.
         conversation: The conversation that this response belongs to.
             Items from this conversation are prepended to
             `input_items` for this response request. Input items and
@@ -2147,6 +3073,15 @@ class CreateResponseParams(BaseAPIType):
             that can be generated for a response, including visible
             output tokens and [reasoning
     tokens](https://developers.openai.com/api/docs/guides/reasoning).
+        input: Text, image, file, audio, or video inputs used to
+            generate a response. Audio parts are accepted only in a
+            user message's content array. For each `input_audio`
+            part, supply exactly one of `audio_url` (a base64 data
+            URL) or `file_id` (an uploaded audio file). Remote audio
+            URLs are not supported. For video, set the same
+            `execution` on `video_read` and each new
+            `input_video_reference`. Use `file_id` for server
+            execution or `video_id` for client execution.
     """
 
     __upstream_schema__ = "CreateResponseParams"
@@ -2188,13 +3123,23 @@ class CreateResponseParams(BaseAPIType):
         Field(
             description=(
                 "Model ID used to generate the response, like "
-                "`gpt-6.2-astra`. OpenAI\noffers a wide range "
+                "`gpt-6.3-astra`. OpenAI\noffers a wide range "
                 "of models with different capabilities, "
                 "performance\ncharacteristics, and price "
                 "points. Refer to the [model "
                 "guide](https://developers.openai.com/api/docs/"
                 "models)\nto browse and compare available "
-                "models."
+                "models.\n\nThe Daybreak Blue and Daybreak Red "
+                "latest aliases are deprecated. For\n"
+                "organizations with an approved exception, "
+                "retirement is scheduled for 2026-12-14. Use a"
+                "\nsupported explicit model ID available to "
+                "your project. For response creation requests,"
+                "\nchoose an access_programs.cyber value "
+                "compatible with the model and your approved "
+                "access.\nSee "
+                "https://developers.openai.com/api/docs/guides/"
+                "daybreak."
             )
         ),
     ] = MISSING
@@ -2203,21 +3148,9 @@ class CreateResponseParams(BaseAPIType):
     text: ResponseTextParam | MISSING = MISSING
     tools: ToolsArray | MISSING = MISSING
     tool_choice: ToolChoiceParam | MISSING = MISSING
-    prompt: Prompt | None | MISSING = MISSING
-    access_programs: AccessProgramsParam | MISSING = MISSING
-    image: ImageOptionsParam | MISSING = MISSING
-    prompt_cache_options: ResponsePromptCacheOptionsParam | MISSING = MISSING
-    service_tier: ServiceTierResponses | None | MISSING = MISSING
-    truncation: Annotated[
-        Literal["auto", "disabled"] | None | MISSING, Field(deprecated=True)
-    ] = MISSING
-    reasoning: Reasoning | None | MISSING = MISSING
-    input: InputParam | MISSING = MISSING
-    include: list[IncludeEnum] | None | MISSING = MISSING
-    parallel_tool_calls: bool | None | MISSING = MISSING
-    store: bool | None | MISSING = MISSING
-    instructions: str | None | MISSING = MISSING
-    moderation: ModerationParam | None | MISSING = MISSING
+    prompt: Annotated[Prompt | None | MISSING, Field(deprecated=True)] = (
+        MISSING
+    )
     background_options: Annotated[
         BackgroundOptionsParam | MISSING,
         Field(
@@ -2229,6 +3162,20 @@ class CreateResponseParams(BaseAPIType):
             )
         ),
     ] = MISSING
+    access_programs: AccessProgramsParam | MISSING = MISSING
+    storage_routing: StorageRouting | None | MISSING = MISSING
+    image: ImageOptionsParam | MISSING = MISSING
+    prompt_cache_options: ResponsePromptCacheOptionsParam | MISSING = MISSING
+    service_tier: ServiceTierResponses | None | MISSING = MISSING
+    truncation: Annotated[
+        Literal["auto", "disabled"] | None | MISSING, Field(deprecated=True)
+    ] = MISSING
+    reasoning: Reasoning | None | MISSING = MISSING
+    include: list[IncludeEnum] | None | MISSING = MISSING
+    parallel_tool_calls: bool | None | MISSING = MISSING
+    store: bool | None | MISSING = MISSING
+    instructions: str | None | MISSING = MISSING
+    moderation: ModerationParam | None | MISSING = MISSING
     stream: Literal[False] | None | MISSING = MISSING
     stream_options: ResponseStreamOptions | None | MISSING = MISSING
     conversation: ConversationParam | None | MISSING = MISSING
@@ -2238,6 +3185,7 @@ class CreateResponseParams(BaseAPIType):
     max_output_tokens: CreateResponseParamsMaxOutputTokens | None | MISSING = (
         MISSING
     )
+    input: InputParam | MISSING = MISSING
 
 
 BackgroundOptionsParam.model_rebuild()
@@ -2246,25 +3194,45 @@ ContextManagementParam.model_rebuild()
 ConversationParam2.model_rebuild()
 ItemReferenceParam.model_rebuild()
 ModelResponseProperties.model_rebuild()
+PersistentReasoningParam.model_rebuild()
 ProgramItemParam.model_rebuild()
-ResponseConfigurationUpdateItemParamReasoning.model_rebuild()
 ResponseFormatJsonObject.model_rebuild()
 ResponseFormatText.model_rebuild()
 ResponsePromptCacheOptionsParam.model_rebuild()
 ResponseStreamOptionsResponseStreamOptions.model_rebuild()
+ResponsesAudioInputItem1ResponsesAudioInputItem1.model_rebuild()
+ResponsesAudioInputItem1ResponsesAudioInputItem12.model_rebuild()
+ResponsesAudioInputItem1ResponsesAudioInputItem13.model_rebuild()
+ResponsesAudioInputItem1ResponsesAudioInputItem14.model_rebuild()
+StorageRoutingParam.model_rebuild()
 TextResponseFormatJsonSchema.model_rebuild()
+VideoDimensionsParam.model_rebuild()
+VideoMetadataCallItemParam.model_rebuild()
+VideoMetadataParam.model_rebuild()
+FieldVideoCropParam.model_rebuild()
+FieldVideoFrameParam.model_rebuild()
 AccessProgramsParam.model_rebuild()
 CreateModelResponseProperties.model_rebuild()
+ExperimentalReasoningParam.model_rebuild()
 ModerationConfigParam.model_rebuild()
 ModerationPolicyParam.model_rebuild()
 ProgramOutputItemParam.model_rebuild()
 Reasoning.model_rebuild()
+ResponseConfigurationUpdateItemParamReasoning.model_rebuild()
 ResponseConfigurationUpdateItemParamText.model_rebuild()
 ResponseConfigurationUpdateItemParam.model_rebuild()
+ResponsesAudioInputItem1ResponsesAudioInputItem15.model_rebuild()
+VideoFrameOptionsParam.model_rebuild()
+VideoMediaParam.model_rebuild()
+VideoMetadataCallOutputItemParam.model_rebuild()
+VideoReadCallItemParam.model_rebuild()
+VideoReadCallOutputItemParam.model_rebuild()
 ModerationParam.model_rebuild()
 PromptPrompt.model_rebuild()
 ResponseTextParam.model_rebuild()
+CreateResponseProperties.model_rebuild()
 ResponseProperties.model_rebuild()
+ResponsesAudioInputItem1ResponsesAudioInputItem11.model_rebuild()
 StreamResponseParams.model_rebuild()
 CreateResponse.model_rebuild()
 CreateResponseParams.model_rebuild()
@@ -2290,10 +3258,19 @@ __all__ = [
     "CreateResponseParamsSafetyIdentifier",
     "CreateResponseParamsTemperature",
     "CreateResponseParamsTopP",
+    "CreateResponseProperties",
+    "CreateResponsePropertiesContextManagement",
+    "CreateResponsePropertiesMaxOutputTokens",
+    "CreateResponsePropertiesSafetyIdentifier",
+    "CreateResponsePropertiesTemperature",
+    "CreateResponsePropertiesTopP",
     "CreateResponseSafetyIdentifier",
     "CreateResponseTemperature",
     "CreateResponseTopP",
     "CyberAccessProgramEnum",
+    "ExperimentalReasoningParam",
+    "FieldVideoCropParam",
+    "FieldVideoFrameParam",
     "IncludeEnum",
     "InputItem",
     "InputParam",
@@ -2311,6 +3288,7 @@ __all__ = [
     "ModerationMode",
     "ModerationParam",
     "ModerationPolicyParam",
+    "PersistentReasoningParam",
     "ProgramItemParam",
     "ProgramOutputItemParam",
     "ProgramOutputItemStatus",
@@ -2332,7 +3310,18 @@ __all__ = [
     "ResponseStreamOptions",
     "ResponseStreamOptionsResponseStreamOptions",
     "ResponseTextParam",
+    "ResponsesAudioInputItem",
+    "ResponsesAudioInputItem1",
+    ("ResponsesAudioInputItem1ResponsesAudioInputItem1"),
+    ("ResponsesAudioInputItem1ResponsesAudioInputItem11"),
+    ("ResponsesAudioInputItem1ResponsesAudioInputItem12"),
+    ("ResponsesAudioInputItem1ResponsesAudioInputItem13"),
+    ("ResponsesAudioInputItem1ResponsesAudioInputItem14"),
+    ("ResponsesAudioInputItem1ResponsesAudioInputItem15"),
     "ServiceTierResponses",
+    "StorageRouting",
+    "StorageRoutingParam",
+    "StorageRoutingParamRoutingKey",
     "StreamResponseParams",
     "StreamResponseParamsContextManagement",
     "StreamResponseParamsMaxOutputTokens",
@@ -2343,4 +3332,23 @@ __all__ = [
     "TextResponseFormatJsonSchema",
     "TopLogprobs",
     "Verbosity",
+    "VideoDimensionsParam",
+    "VideoFrameOptionsParam",
+    "VideoInputItemParam",
+    "VideoMediaParam",
+    "VideoMediaParamFrames",
+    "VideoMetadataCallItemParam",
+    "VideoMetadataCallItemParamFileId",
+    "VideoMetadataCallItemParamVideoId",
+    "VideoMetadataCallOutputItemParam",
+    "VideoMetadataCallOutputItemParamOutput",
+    "VideoMetadataParam",
+    "VideoMetadataParamSourceFps",
+    "VideoModality",
+    "VideoReadCallItemParam",
+    "VideoReadCallItemParamCompression",
+    "VideoReadCallItemParamFileId",
+    "VideoReadCallItemParamVideoId",
+    "VideoReadCallOutputItemParam",
+    "VideoReadCallOutputItemParamOutput",
 ]

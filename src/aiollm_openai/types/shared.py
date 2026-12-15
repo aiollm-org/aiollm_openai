@@ -3,13 +3,14 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import AnyUrl, Discriminator, Field, Tag
 
 from aiollm.types.base import BaseAPITypeExtra
 from aiollm.types.unknown import UNKNOWN, BaseUnknown, by_type
 
+from .audio import VideoAudio
 from .files import (
     ApplyPatchCreateFileOperation,
     ApplyPatchCreateFileOperationParam,
@@ -19,19 +20,23 @@ from .files import (
     ApplyPatchUpdateFileOperationParam,
     ContainerFileCitationBody,
     FileCitationBody,
+    FileInputDetail,
     FilePath,
 )
-from .images import CodeInterpreterOutputImage, ComputerScreenshotImage
+from .images import (
+    CodeInterpreterOutputImage,
+    ComputerScreenshotImage,
+    ImageDetail,
+    ImageGenActionEnum,
+    WebSearchImageResult,
+)
 from .messages import (
     FunctionShellCallOutputExitOutcome,
     FunctionShellCallOutputExitOutcomeParam,
     FunctionShellCallOutputTimeoutOutcome,
     FunctionShellCallOutputTimeoutOutcomeParam,
-    InputFileContent,
     InputFileContentParam,
-    InputImageContent,
     InputImageContentParamAutoParam,
-    InputTextContent,
     InputTextContentParam,
     LogProb,
     MessagePhase,
@@ -48,6 +53,7 @@ from .tools import (
     ApplyPatchToolCallOutputItemParamOutput,
     ApplyPatchToolParam,
     ClickParam,
+    ClockToolParam,
     CodeInterpreterOutputLogs,
     CodeInterpreterToolAllowedCallers,
     ComputerTool,
@@ -73,13 +79,11 @@ from .tools import (
     FunctionToolParam,
     HTTPError,
     Id,
-    ImageGenTool,
     ImageGenToolCall,
+    ImageGenToolInputImageMask,
     InlineSkillParam,
+    InputFidelity,
     KeyPressAction,
-    LocalShellToolCall,
-    LocalShellToolCallOutput,
-    LocalShellToolParam,
     MCPApprovalRequest,
     MCPApprovalResponseResource,
     MCPListTools,
@@ -95,7 +99,6 @@ from .tools import (
     ScrollParam,
     SkillReferenceParam,
     Status,
-    ToolSearchCall,
     ToolSearchCallItemParamCallId,
     ToolSearchExecutionType,
     ToolSearchOutputFunctionToolParam,
@@ -108,6 +111,7 @@ from .tools import (
     WebSearchActionSearch,
     WebSearchCallStatus,
     WebSearchPreviewTool,
+    WebSearchResultWebSearchResult,
     WebSearchTool,
 )
 
@@ -120,6 +124,65 @@ class UnknownVariant(BaseUnknown):
     """
 
     __upstream_schema__ = ()
+
+
+class ClockCall(BaseAPITypeExtra):
+    """A call to the hosted clock.
+
+    The server provides the result automatically.
+    """
+
+    __upstream_schema__ = "ClockCall"
+    type: Literal["clock_call"]
+    id: str
+    call_id: str
+
+
+class ClockCallItemParam(BaseAPITypeExtra):
+    """`ClockCallItemParam` from the OpenAI API."""
+
+    __upstream_schema__ = "ClockCallItemParam"
+    type: Literal["clock_call"]
+    id: Annotated[str, Field(examples=["cc_123"])]
+    call_id: str
+
+
+class ClockCallOutput(BaseAPITypeExtra):
+    """`ClockCallOutput` from the OpenAI API.
+
+    The UTC time returned by the hosted clock for the matching
+    `call_id`.
+
+    Attributes:
+        output: RFC 3339 timestamp in UTC.
+    """
+
+    __upstream_schema__ = "ClockCallOutput"
+    type: Literal["clock_call_output"]
+    id: str
+    call_id: str
+    output: Annotated[
+        str, Field(description="RFC 3339 timestamp in UTC.", pattern="Z$")
+    ]
+
+
+class ClockCallOutputItemParam(BaseAPITypeExtra):
+    """`ClockCallOutputItemParam` from the OpenAI API.
+
+    Attributes:
+        output: RFC 3339 timestamp in UTC.
+    """
+
+    __upstream_schema__ = "ClockCallOutputItemParam"
+    type: Literal["clock_call_output"]
+    id: Annotated[str, Field(examples=["cco_123"])]
+    call_id: str
+    output: Annotated[
+        str,
+        Field(
+            description="RFC 3339 timestamp in UTC.", pattern="(Z|[+]00:00)$"
+        ),
+    ]
 
 
 type CodeInterpreterToolCallOutputs = Annotated[
@@ -428,6 +491,43 @@ class ContainerReferenceResource(BaseAPITypeExtra):
     container_id: str
 
 
+class CurrentTimeReminder(BaseAPITypeExtra):
+    """`CurrentTimeReminder` from the OpenAI API.
+
+    A reminder of the current UTC time that the server supplied to
+    the
+    model.
+
+    Attributes:
+        current_time: RFC 3339 timestamp in UTC.
+    """
+
+    __upstream_schema__ = "CurrentTimeReminder"
+    type: Literal["current_time_reminder"]
+    id: str
+    current_time: Annotated[
+        str, Field(description="RFC 3339 timestamp in UTC.", pattern="Z$")
+    ]
+
+
+class CurrentTimeReminderItemParam(BaseAPITypeExtra):
+    """`CurrentTimeReminderItemParam` from the OpenAI API.
+
+    Attributes:
+        current_time: RFC 3339 timestamp in UTC.
+    """
+
+    __upstream_schema__ = "CurrentTimeReminderItemParam"
+    type: Literal["current_time_reminder"]
+    id: Annotated[str, Field(examples=["ctr_123"])]
+    current_time: Annotated[
+        str,
+        Field(
+            description="RFC 3339 timestamp in UTC.", pattern="(Z|[+]00:00)$"
+        ),
+    ]
+
+
 type FunctionCallItemStatus = str
 type FunctionCallOutputItemParamCallId = Annotated[
     str,
@@ -463,6 +563,7 @@ type FunctionCallOutputItemParamNamespace = Annotated[
         pattern="^[a-zA-Z0-9_-]+$",
     ),
 ]
+type FunctionCallStatus = str
 type FunctionShellCallItemStatus = Annotated[
     str,
     Field(
@@ -552,6 +653,53 @@ class Program(BaseAPITypeExtra):
 
 
 type ProgramOutputStatus = str
+
+
+class PromptCacheBreakpointConfig(BaseAPITypeExtra):
+    """Marks the exact end of a reusable prompt prefix.
+
+    When `ttl` is omitted, the breakpoint inherits the request's
+    `prompt_cache_options.ttl`; the boundary is not rounded to a
+    token
+    block.
+
+    Attributes:
+        mode: The breakpoint mode. Always `explicit`.
+        ttl: The minimum lifetime of this cache breakpoint. Defaults
+            to the request TTL.
+    """
+
+    __upstream_schema__ = "PromptCacheBreakpointConfig"
+    mode: Annotated[
+        Literal["explicit"],
+        Field(description="The breakpoint mode. Always `explicit`."),
+    ]
+    ttl: Annotated[
+        str | None,
+        Field(
+            description=(
+                "The minimum lifetime of this cache breakpoint."
+                " Defaults to the request TTL."
+            )
+        ),
+    ] = None
+
+
+type ReasoningDeadlineReason = str
+type ReasoningEffortEnum = str
+
+
+class SvgReasoningParam(BaseAPITypeExtra):
+    """Reasoning effort for SVG authoring.
+
+    When omitted, uses the author model's default in both Images and
+    Responses.
+    """
+
+    __upstream_schema__ = "SvgReasoningParam"
+    effort: ReasoningEffortEnum | None = None
+
+
 type ToolCallCaller = Annotated[
     Annotated[
         Annotated[DirectToolCallCaller, Tag("0")]
@@ -616,62 +764,163 @@ class UrlCitationBody(BaseAPITypeExtra):
     title: Annotated[str, Field(description="The title of the web resource.")]
 
 
-class WebSearchToolCall(BaseAPITypeExtra):
-    """The results of a web search tool call.
+class VideoCrop(BaseAPITypeExtra):
+    """`VideoCrop` from the OpenAI API (upstream: `VideoCrop`)."""
 
-    See the [web search
-    guide](https://developers.openai.com/api/docs/guides/tools-web-search)
-    for more information.
+    __upstream_schema__ = "VideoCrop"
+    width: int
+    height: int
+    x: int
+    y: int
+
+
+class VideoDimensions(BaseAPITypeExtra):
+    """`VideoDimensions` from the OpenAI API."""
+
+    __upstream_schema__ = "VideoDimensions"
+    width: int
+    height: int
+
+
+type VideoExecution = str
+
+
+class VideoFrame(BaseAPITypeExtra):
+    """`VideoFrame` from the OpenAI API (upstream: `VideoFrame`)."""
+
+    __upstream_schema__ = "VideoFrame"
+    timestamp_seconds: float
+    image_url: str | None = None
+
+
+class VideoFrameOptions(BaseAPITypeExtra):
+    """Frame sampling, resizing, and crop options for a video read."""
+
+    __upstream_schema__ = "VideoFrameOptions"
+    fps: float
+    size: VideoDimensions | None = None
+    crop: VideoCrop | None = None
+
+
+class VideoMedia(BaseAPITypeExtra):
+    """Timestamped frames and audio for a requested video interval.
 
     Attributes:
-        id: The unique ID of the web search tool call.
-        type: The type of the web search tool call. Always
-            `web_search_call`.
-        status: The status of the web search tool call.
-        action: An object describing the specific action taken in
-            this web search call. Includes details on how the model
-            used the web (search, open_page, find_in_page).
+        prompt_cache_breakpoint: Marks the exact end of a reusable
+            prompt prefix. When `ttl` is omitted, the breakpoint
+            inherits the request's `prompt_cache_options.ttl`; the
+            boundary is not rounded to a token block.
     """
 
-    __upstream_schema__ = "WebSearchToolCall"
-    id: Annotated[
-        str, Field(description="The unique ID of the web search tool call.")
-    ]
-    type: Annotated[
-        Literal["web_search_call"],
-        Field(
-            description=(
-                "The type of the web search tool call. Always "
-                "`web_search_call`."
-            )
-        ),
-    ]
-    status: Annotated[
-        WebSearchCallStatus,
-        Field(description="The status of the web search tool call."),
-    ]
-    action: Annotated[
-        Annotated[
-            Annotated[WebSearchActionSearch, Tag("0")]
-            | Annotated[WebSearchActionOpenPage, Tag("1")]
-            | Annotated[WebSearchActionFind, Tag("2")]
-            | Annotated[UnknownVariant, Tag(UNKNOWN)],
-            Discriminator(
-                by_type({"search": "0", "open_page": "1", "find_in_page": "2"})
-            ),
-        ]
-        | None,
-        Field(
-            description=(
-                "An object describing the specific action taken"
-                " in this web search call.\nIncludes details on"
-                " how the model used the web (search, "
-                "open_page, find_in_page)."
-            )
-        ),
+    __upstream_schema__ = "VideoMedia"
+    frames: list[VideoFrame] | None = None
+    audio: VideoAudio | None = None
+    prompt_cache_breakpoint: PromptCacheBreakpointConfig | None = None
+
+
+class VideoMetadata(BaseAPITypeExtra):
+    """Properties of the source video."""
+
+    __upstream_schema__ = "VideoMetadata"
+    width: int
+    height: int
+    duration_seconds: float
+    source_fps: float | None = None
+    has_audio: bool
+
+
+class VideoMetadataCall(BaseAPITypeExtra):
+    """A request to return the source video's metadata.
+
+    Attributes:
+        file_id: The uploaded video file ID for a server read.
+    """
+
+    __upstream_schema__ = "VideoMetadataCall"
+    type: Literal["video_metadata_call"]
+    id: str
+    call_id: str
+    execution: VideoExecution
+    file_id: Annotated[
+        str | None,
+        Field(description="The uploaded video file ID for a server read."),
     ] = None
+    video_id: str | None = None
 
 
+class VideoMetadataCallOutput(BaseAPITypeExtra):
+    """Metadata returned in response to a video call.
+
+    Attributes:
+        output: Properties of the source video.
+    """
+
+    __upstream_schema__ = "VideoMetadataCallOutput"
+    type: Literal["video_metadata_call_output"]
+    id: str
+    call_id: str
+    execution: VideoExecution
+    output: VideoMetadata | str
+
+
+type VideoModality = str
+
+
+class VideoReadCall(BaseAPITypeExtra):
+    """A request to read an interval of video.
+
+    Attributes:
+        file_id: The uploaded video file ID for a server read.
+        frames: Frame sampling, resizing, and crop options for a
+            video read.
+    """
+
+    __upstream_schema__ = "VideoReadCall"
+    type: Literal["video_read_call"]
+    id: str
+    call_id: str
+    status: FunctionCallStatus
+    execution: VideoExecution | None = None
+    file_id: Annotated[
+        str | None,
+        Field(description="The uploaded video file ID for a server read."),
+    ] = None
+    video_id: str | None = None
+    start_seconds: float | None = None
+    end_seconds: float | None = None
+    compression: float | None = None
+    modalities: list[VideoModality] | None = None
+    frames: VideoFrameOptions | None = None
+
+
+class VideoReadCallOutput(BaseAPITypeExtra):
+    """`VideoReadCallOutput` from the OpenAI API.
+
+    Frames, audio, or a diagnostic returned in response to a video
+    read
+    call.
+
+    Attributes:
+        output: Timestamped frames and audio for a requested video
+            interval.
+    """
+
+    __upstream_schema__ = "VideoReadCallOutput"
+    type: Literal["video_read_call_output"]
+    id: str
+    call_id: str
+    execution: VideoExecution
+    status: FunctionCallStatus
+    output: VideoMedia | str | None = None
+
+
+type WebSearchResult = Annotated[
+    Annotated[WebSearchResultWebSearchResult, Tag("0")]
+    | Annotated[WebSearchImageResult, Tag("1")]
+    | Annotated[UnknownVariant, Tag(UNKNOWN)],
+    Discriminator(by_type({"text_result": "0", "image_result": "1"})),
+]
+type Results = list[WebSearchResult] | None
 type Annotation = Annotated[
     Annotated[
         Annotated[FileCitationBody, Tag("0")]
@@ -1497,6 +1746,128 @@ class FunctionToolCall(BaseAPITypeExtra):
     ] = None
 
 
+class InputFileContent(BaseAPITypeExtra):
+    """A file input to the model.
+
+    Attributes:
+        type: The type of the input item. Always `input_file`.
+        filename: The name of the file to be sent to the model.
+        file_data: The content of the file to be sent to the model.
+        prompt_cache_breakpoint: Marks the exact end of a reusable
+            prompt prefix. When `ttl` is omitted, the breakpoint
+            inherits the request's `prompt_cache_options.ttl`; the
+            boundary is not rounded to a token block.
+        file_url: The URL of the file to be sent to the model.
+        detail: The detail level of the file to be sent to the model.
+            Use `auto` to let the system select the detail level; for
+            GPT-5.6 and later models, `auto` uses high-quality
+            rendering, which may increase input token usage. Use
+            `low` for lower-cost rendering, or `high` to render the
+            file at higher quality. Defaults to `auto`.
+    """
+
+    __upstream_schema__ = "InputFileContent"
+    type: Annotated[
+        Literal["input_file"],
+        Field(
+            description=("The type of the input item. Always `input_file`.")
+        ),
+    ]
+    file_id: str | None = None
+    filename: Annotated[
+        str | None,
+        Field(description="The name of the file to be sent to the model."),
+    ] = None
+    file_data: Annotated[
+        str | None,
+        Field(
+            description=("The content of the file to be sent to the model.")
+        ),
+    ] = None
+    prompt_cache_breakpoint: PromptCacheBreakpointConfig | None = None
+    file_url: Annotated[
+        AnyUrl | None,
+        Field(description="The URL of the file to be sent to the model."),
+    ] = None
+    detail: Annotated[
+        FileInputDetail | None,
+        Field(
+            description=(
+                "The detail level of the file to be sent to the"
+                " model. Use `auto` to let the system select "
+                "the detail level; for GPT-5.6 and later "
+                "models, `auto` uses high-quality rendering, "
+                "which may increase input token usage. Use "
+                "`low` for lower-cost rendering, or `high` to "
+                "render the file at higher quality. Defaults to"
+                " `auto`."
+            )
+        ),
+    ] = None
+
+
+class InputImageContent(BaseAPITypeExtra):
+    """An image input to the model.
+
+    Learn about [image
+    inputs](https://developers.openai.com/api/docs/guides/images-vision).
+
+    Attributes:
+        type: The type of the input item. Always `input_image`.
+        detail: The detail level of the image to be sent to the
+            model. One of `high`, `low`, `auto`, or `original`.
+            Defaults to `auto`.
+        prompt_cache_breakpoint: Marks the exact end of a reusable
+            prompt prefix. When `ttl` is omitted, the breakpoint
+            inherits the request's `prompt_cache_options.ttl`; the
+            boundary is not rounded to a token block.
+    """
+
+    __upstream_schema__ = "InputImageContent"
+    type: Annotated[
+        Literal["input_image"],
+        Field(
+            description=("The type of the input item. Always `input_image`.")
+        ),
+    ]
+    image_url: AnyUrl | None = None
+    file_id: str | None = None
+    detail: Annotated[
+        ImageDetail,
+        Field(
+            description=(
+                "The detail level of the image to be sent to "
+                "the model. One of `high`, `low`, `auto`, or "
+                "`original`. Defaults to `auto`."
+            )
+        ),
+    ]
+    prompt_cache_breakpoint: PromptCacheBreakpointConfig | None = None
+
+
+class InputTextContent(BaseAPITypeExtra):
+    """A text input to the model.
+
+    Attributes:
+        type: The type of the input item. Always `input_text`.
+        text: The text input to the model.
+        prompt_cache_breakpoint: Marks the exact end of a reusable
+            prompt prefix. When `ttl` is omitted, the breakpoint
+            inherits the request's `prompt_cache_options.ttl`; the
+            boundary is not rounded to a token block.
+    """
+
+    __upstream_schema__ = "InputTextContent"
+    type: Annotated[
+        Literal["input_text"],
+        Field(
+            description=("The type of the input item. Always `input_text`.")
+        ),
+    ]
+    text: Annotated[str, Field(description="The text input to the model.")]
+    prompt_cache_breakpoint: PromptCacheBreakpointConfig | None = None
+
+
 class LocalEnvironmentParam(BaseAPITypeExtra):
     """`LocalEnvironmentParam` from the OpenAI API.
 
@@ -1647,6 +2018,54 @@ class ProgramOutput(BaseAPITypeExtra):
     ]
 
 
+class ReasoningDeadline(BaseAPITypeExtra):
+    """The UTC deadline for the current turn of persistent reasoning.
+
+    Attributes:
+        deadline: RFC 3339 timestamp in UTC.
+        reason: `activated` starts persistent reasoning, `turn_start`
+            renews it for a new user turn after a final answer, and
+            `updated` records an explicit renewal.
+    """
+
+    __upstream_schema__ = "ReasoningDeadline"
+    type: Literal["reasoning_deadline"]
+    id: str
+    deadline: Annotated[
+        str, Field(description="RFC 3339 timestamp in UTC.", pattern="Z$")
+    ]
+    reason: Annotated[
+        ReasoningDeadlineReason,
+        Field(
+            description=(
+                "`activated` starts persistent reasoning, "
+                "`turn_start` renews it for a new user turn "
+                "after a final answer, and `updated` records an"
+                " explicit renewal."
+            )
+        ),
+    ]
+
+
+class ReasoningDeadlineItemParam(BaseAPITypeExtra):
+    """`ReasoningDeadlineItemParam` from the OpenAI API.
+
+    Attributes:
+        deadline: RFC 3339 timestamp in UTC.
+    """
+
+    __upstream_schema__ = "ReasoningDeadlineItemParam"
+    type: Literal["reasoning_deadline"]
+    id: Annotated[str, Field(examples=["rd_123"])]
+    deadline: Annotated[
+        str,
+        Field(
+            description="RFC 3339 timestamp in UTC.", pattern="(Z|[+]00:00)$"
+        ),
+    ]
+    reason: ReasoningDeadlineReason
+
+
 class ReasoningItem(BaseAPITypeExtra):
     """`ReasoningItem` from the OpenAI API (upstream: `ReasoningItem`).
 
@@ -1695,6 +2114,129 @@ class ReasoningItem(BaseAPITypeExtra):
                 "`completed`, or\n`incomplete`. Populated when "
                 "items are returned via API."
             )
+        ),
+    ] = None
+
+
+class ResponseVideoReadTool(BaseAPITypeExtra):
+    """`ResponseVideoReadTool` from the OpenAI API.
+
+    Reads metadata, frames, and audio from video references in user
+    messages. Supply this tool once. Set `execution` on the tool and
+    each
+    new reference to the same value. With `server`, supply a Files
+    API
+    `file_id` on the reference. The service performs reads and
+    includes
+    calls and their outputs in the response. With `client`, supply a
+    local
+    `video_id` and fulfill the returned calls. Hosted reads require
+    unrestricted processing and cannot be combined with tools that
+    require
+    a client handoff. In the beta Responses API, hosted reads also
+    cannot
+    be combined with `multi_agent.enabled: true`. Both modes support
+    response creation and compaction. Neither mode supports
+    Conversations,
+    signed assistant history, or input token counting. Background
+    requests
+    require `store: false` and inline history without
+    `previous_response_id`. For client reads with `store: true`, send
+    the
+    matching tool outputs with `previous_response_id` set to the
+    response
+    that requested them. With stateless HTTP, replay prior input and
+    response items in order before appending the tool outputs. For
+    hosted
+    replay, include the original video reference and completed calls
+    with
+    their matching results in order. On a WebSocket connection, use
+    `previous_response_id` on that same connection to continue an
+    unstored
+    response. The combined inline image and audio data in `input`,
+    including data URL prefixes and encoded bytes, must be less than
+    512
+    MiB per request.
+
+    Attributes:
+        type: The tool type. Always `video_read`.
+        execution: Where to read the video source.
+    """
+
+    __upstream_schema__ = "ResponseVideoReadTool"
+    type: Annotated[
+        Literal["video_read"],
+        Field(description="The tool type. Always `video_read`."),
+    ]
+    execution: Annotated[
+        VideoExecution, Field(description="Where to read the video source.")
+    ]
+
+
+class SvgParam(BaseAPITypeExtra):
+    """`SvgParam` from the OpenAI API (upstream: `SvgParam`).
+
+    Attributes:
+        reasoning: Reasoning effort for SVG authoring. When omitted,
+            uses the author model's default in both Images and
+            Responses.
+    """
+
+    __upstream_schema__ = "SvgParam"
+    model: Annotated[str | None, Field(min_length=1)] = None
+    reasoning: SvgReasoningParam | None = None
+
+
+class ToolSearchCall(BaseAPITypeExtra):
+    """`ToolSearchCall` from the OpenAI API.
+
+    Attributes:
+        type: The type of the item. Always `tool_search_call`.
+        id: The unique ID of the tool search call item.
+        execution: Whether tool search was executed by the server or
+            by the client.
+        arguments: Arguments used for the tool search call.
+        status: The status of the tool search call item that was
+            recorded.
+        created_by: The identifier of the actor that created the
+            item.
+    """
+
+    __upstream_schema__ = "ToolSearchCall"
+    type: Annotated[
+        Literal["tool_search_call"],
+        Field(
+            description=("The type of the item. Always `tool_search_call`.")
+        ),
+    ]
+    id: Annotated[
+        str, Field(description="The unique ID of the tool search call item.")
+    ]
+    call_id: str | None = None
+    execution: Annotated[
+        ToolSearchExecutionType,
+        Field(
+            description=(
+                "Whether tool search was executed by the server"
+                " or by the client."
+            )
+        ),
+    ]
+    arguments: Annotated[
+        Any, Field(description="Arguments used for the tool search call.")
+    ]
+    status: Annotated[
+        FunctionCallStatus,
+        Field(
+            description=(
+                "The status of the tool search call item that was recorded."
+            )
+        ),
+    ]
+    created_by: Annotated[
+        str | None,
+        Field(
+            description=("The identifier of the actor that created the item.")
         ),
     ] = None
 
@@ -1791,6 +2333,63 @@ class ToolSearchOutputNamespaceToolParam(BaseAPITypeExtra):
             min_length=1,
         ),
     ]
+
+
+class WebSearchToolCall(BaseAPITypeExtra):
+    """The results of a web search tool call.
+
+    See the [web search
+    guide](https://developers.openai.com/api/docs/guides/tools-web-search)
+    for more information.
+
+    Attributes:
+        id: The unique ID of the web search tool call.
+        type: The type of the web search tool call. Always
+            `web_search_call`.
+        status: The status of the web search tool call.
+        action: An object describing the specific action taken in
+            this web search call. Includes details on how the model
+            used the web (search, open_page, find_in_page).
+    """
+
+    __upstream_schema__ = "WebSearchToolCall"
+    id: Annotated[
+        str, Field(description="The unique ID of the web search tool call.")
+    ]
+    type: Annotated[
+        Literal["web_search_call"],
+        Field(
+            description=(
+                "The type of the web search tool call. Always "
+                "`web_search_call`."
+            )
+        ),
+    ]
+    status: Annotated[
+        WebSearchCallStatus,
+        Field(description="The status of the web search tool call."),
+    ]
+    action: Annotated[
+        Annotated[
+            Annotated[WebSearchActionSearch, Tag("0")]
+            | Annotated[WebSearchActionOpenPage, Tag("1")]
+            | Annotated[WebSearchActionFind, Tag("2")]
+            | Annotated[UnknownVariant, Tag(UNKNOWN)],
+            Discriminator(
+                by_type({"search": "0", "open_page": "1", "find_in_page": "2"})
+            ),
+        ]
+        | None,
+        Field(
+            description=(
+                "An object describing the specific action taken"
+                " in this web search call.\nIncludes details on"
+                " how the model used the web (search, "
+                "open_page, find_in_page)."
+            )
+        ),
+    ] = None
+    results: Results | None = None
 
 
 class AutoCodeInterpreterToolParam(BaseAPITypeExtra):
@@ -2405,6 +3004,272 @@ class FunctionToolCallOutputResource(BaseAPITypeExtra):
     ] = None
 
 
+class ImageGenTool(BaseAPITypeExtra):
+    """A tool that generates images using the GPT image models.
+
+    Attributes:
+        type: The type of the image generation tool. Always
+            `image_generation`.
+        complexity: Computation spent planning the image,
+            independently of rendering quality. Overrides the outer
+            response's `reasoning.effort` for image generation. When
+            omitted, inherits a supported outer reasoning effort or
+            uses the image model's configured default. For SVG
+            output, controls the reference image, not the SVG
+            author's reasoning.
+        quality: The quality of the generated image. The GPT image
+            models support `low`, `medium`, and `high`.
+            `gpt-image-2.5-sunburst` and `gpt-image-2.5-flare`,
+            including their `2026-09-08` snapshots, also support
+            `xhigh` and `max`. Default: `auto`.
+        size: The size of the generated images. For `gpt-image-2`,
+            `gpt-image-2-2026-04-21`, `gpt-image-2.5-sunburst`,
+            `gpt-image-2.5-sunburst-2026-09-08`,
+            `gpt-image-2.5-flare`, and
+            `gpt-image-2.5-flare-2026-09-08`, arbitrary resolutions
+            are supported as `WIDTHxHEIGHT` strings, for example
+            `1536x864`. Width and height must both be divisible by 16
+            and the requested aspect ratio must be between 1:3 and
+            3:1. Resolutions above `2560x1440` are experimental, and
+            the maximum supported resolution is `3840x2160`. The
+            requested size must also satisfy the model's current
+            pixel and edge limits. The standard sizes `1024x1024`,
+            `1536x1024`, and `1024x1536` are supported by the GPT
+            image models; `auto` is supported for models that allow
+            automatic sizing.
+        output_format: The output format of the generated image. One
+            of `png`, `webp`, `jpeg`, `gif`, or `svg`. Default:
+            `png`. GIF and SVG output require a model that supports
+            the selected format. GIF output does not support partial
+            image streaming (`partial_images` greater than `0`),
+            `input_image_mask`, or custom `output_compression`.
+            Responses lifecycle events can still be streamed for GIF
+            output.
+        frame_count: Number of GIF frames. Requires `output_format`
+            to be `gif`. Default: 9.
+        frame_duration_ms: Duration of each GIF frame in
+            milliseconds, rounded to 10 ms. Requires `output_format`
+            to be `gif`. Default: 200.
+        svg: SVG author model settings. Requires `output_format` to
+            be `svg`. When SVG model selection is enabled, omitting
+            this object uses the outer response model. Otherwise, the
+            default SVG author is used and explicit model overrides
+            are unavailable.
+        output_compression: Compression level for the output image.
+            Default: 100.
+        moderation: Moderation level for the generated image.
+            Default: `auto`.
+        background: Set the background of the generated image. One of
+            `transparent`, `opaque`, or `auto`.
+            `gpt-image-2.5-sunburst` and `gpt-image-2.5-flare`,
+            including their `2026-09-08` snapshots, support `opaque`
+            and `transparent` backgrounds. Transparent backgrounds
+            are available for supported GPT Image models. For
+            `gpt-image-2` and `gpt-image-2-2026-04-21`, this support
+            is in preview. When using `transparent`, set the output
+            format to `png` or `webp`. Default: `auto`.
+        input_fidelity: Control how much effort the model will exert
+            to match the style and features, especially facial
+            features, of input images. Supports `high` and `low` on
+            `gpt-image-1.5`; `gpt-image-1-mini` supports only `low`.
+            For `gpt-image-2`, omit this parameter. Defaults to `low`
+            on supported models.
+        input_image_mask: Optional mask for inpainting. Contains
+            `image_url` (string, optional) and `file_id` (string,
+            optional).
+        partial_images: Number of partial images to generate in
+            streaming mode, from 0 (default value) to 3.
+        action: Whether to generate a new image or edit an existing
+            image. Default: `auto`.
+    """
+
+    __upstream_schema__ = "ImageGenTool"
+    type: Annotated[
+        Literal["image_generation"],
+        Field(
+            description=(
+                "The type of the image generation tool. Always "
+                "`image_generation`."
+            )
+        ),
+    ]
+    model: str | None = None
+    complexity: Annotated[
+        str | None,
+        Field(
+            description=(
+                "Computation spent planning the image, "
+                "independently of rendering quality.\nOverrides"
+                " the outer response's `reasoning.effort` for "
+                "image generation.\nWhen omitted, inherits a "
+                "supported outer reasoning effort or uses the\n"
+                "image model's configured default.\nFor SVG "
+                "output, controls the reference image, not the "
+                "SVG author's\nreasoning."
+            )
+        ),
+    ] = None
+    quality: Annotated[
+        str,
+        Field(
+            description=(
+                "The quality of the generated image. The GPT "
+                "image models support `low`,\n`medium`, and "
+                "`high`. `gpt-image-2.5-sunburst` and "
+                "`gpt-image-2.5-flare`,\nincluding their "
+                "`2026-09-08` snapshots, also support `xhigh` "
+                "and `max`.\nDefault: `auto`."
+            )
+        ),
+    ] = "auto"
+    size: Annotated[
+        str,
+        Field(
+            description=(
+                "The size of the generated images. For "
+                "`gpt-image-2`, `gpt-image-2-2026-04-21`, "
+                "`gpt-image-2.5-sunburst`, "
+                "`gpt-image-2.5-sunburst-2026-09-08`, "
+                "`gpt-image-2.5-flare`, and "
+                "`gpt-image-2.5-flare-2026-09-08`, arbitrary "
+                "resolutions are supported as `WIDTHxHEIGHT` "
+                "strings, for example `1536x864`. Width and "
+                "height must both be divisible by 16 and the "
+                "requested aspect ratio must be between 1:3 and"
+                " 3:1. Resolutions above `2560x1440` are "
+                "experimental, and the maximum supported "
+                "resolution is `3840x2160`. The requested size "
+                "must also satisfy the model's current pixel "
+                "and edge limits. The standard sizes "
+                "`1024x1024`, `1536x1024`, and `1024x1536` are "
+                "supported by the GPT image models; `auto` is "
+                "supported for models that allow automatic "
+                "sizing."
+            )
+        ),
+    ] = "auto"
+    output_format: Annotated[
+        str,
+        Field(
+            description=(
+                "The output format of the generated image. One "
+                "of `png`, `webp`, `jpeg`,\n`gif`, or `svg`. "
+                "Default: `png`. GIF and SVG output require a "
+                "model\nthat supports the selected format. GIF "
+                "output does not support\npartial image "
+                "streaming (`partial_images` greater than `0`),"
+                "\n`input_image_mask`, or custom "
+                "`output_compression`.\nResponses lifecycle "
+                "events can still be streamed for GIF output."
+            )
+        ),
+    ] = "png"
+    frame_count: Annotated[
+        int,
+        Field(
+            description=(
+                "Number of GIF frames. Requires `output_format`"
+                " to be `gif`. Default: 9."
+            ),
+            ge=2,
+            le=16,
+        ),
+    ] = 9
+    frame_duration_ms: Annotated[
+        int,
+        Field(
+            description=(
+                "Duration of each GIF frame in milliseconds, "
+                "rounded to 10 ms.\nRequires `output_format` to"
+                " be `gif`. Default: 200."
+            ),
+            ge=20,
+            le=2000,
+        ),
+    ] = 200
+    svg: Annotated[
+        SvgParam | None,
+        Field(
+            description=(
+                "SVG author model settings. Requires "
+                "`output_format` to be `svg`.\nWhen SVG model "
+                "selection is enabled, omitting this object "
+                "uses the\nouter response model. Otherwise, the"
+                " default SVG author is used and\nexplicit "
+                "model overrides are unavailable."
+            )
+        ),
+    ] = None
+    output_compression: Annotated[
+        int,
+        Field(
+            description=(
+                "Compression level for the output image. Default: 100."
+            ),
+            ge=0,
+            le=100,
+        ),
+    ] = 100
+    moderation: Annotated[
+        str,
+        Field(
+            description=(
+                "Moderation level for the generated image. Default: `auto`."
+            )
+        ),
+    ] = "auto"
+    background: Annotated[
+        str,
+        Field(
+            description=(
+                "Set the background of the generated image. One"
+                " of `transparent`, `opaque`,\nor `auto`. "
+                "`gpt-image-2.5-sunburst` and "
+                "`gpt-image-2.5-flare`, including\ntheir "
+                "`2026-09-08` snapshots, support `opaque` and "
+                "`transparent`\nbackgrounds. Transparent "
+                "backgrounds are available for supported GPT "
+                "Image\nmodels. For `gpt-image-2` and "
+                "`gpt-image-2-2026-04-21`, this support is in\n"
+                "preview. When using `transparent`, set the "
+                "output format to `png` or `webp`.\nDefault: "
+                "`auto`."
+            )
+        ),
+    ] = "auto"
+    input_fidelity: InputFidelity | None = None
+    input_image_mask: Annotated[
+        ImageGenToolInputImageMask | None,
+        Field(
+            description=(
+                "Optional mask for inpainting. Contains "
+                "`image_url`\n(string, optional) and `file_id` "
+                "(string, optional)."
+            )
+        ),
+    ] = None
+    partial_images: Annotated[
+        int,
+        Field(
+            description=(
+                "Number of partial images to generate in "
+                "streaming mode, from 0 (default value) to 3."
+            ),
+            ge=0,
+            le=3,
+        ),
+    ] = 0
+    action: Annotated[
+        ImageGenActionEnum | None,
+        Field(
+            description=(
+                "Whether to generate a new image or edit an "
+                "existing image. Default: `auto`."
+            )
+        ),
+    ] = None
+
+
 type InputContent = Annotated[
     Annotated[
         Annotated[InputTextContent, Tag("0")]
@@ -2502,7 +3367,7 @@ type OutputMessageContent = Annotated[
     ],
     Field(),
 ]
-type Tool = Annotated[
+type ReplayTool = Annotated[
     FunctionTool
     | FileSearchTool
     | ComputerTool
@@ -2512,13 +3377,32 @@ type Tool = Annotated[
     | CodeInterpreterTool
     | ProgrammaticToolCallingParam
     | ImageGenTool
-    | LocalShellToolParam
     | FunctionShellToolParam
     | CustomToolParam
     | NamespaceToolParam
     | ToolSearchToolParam
     | WebSearchPreviewTool
     | ApplyPatchToolParam,
+    Field(description=("A tool that can be used to generate a response.")),
+]
+type Tool = Annotated[
+    FunctionTool
+    | FileSearchTool
+    | ComputerTool
+    | ComputerUsePreviewTool
+    | WebSearchTool
+    | MCPTool
+    | CodeInterpreterTool
+    | ClockToolParam
+    | ProgrammaticToolCallingParam
+    | ImageGenTool
+    | FunctionShellToolParam
+    | CustomToolParam
+    | NamespaceToolParam
+    | ToolSearchToolParam
+    | WebSearchPreviewTool
+    | ApplyPatchToolParam
+    | ResponseVideoReadTool,
     Field(description=("A tool that can be used to generate a response.")),
 ]
 
@@ -2559,7 +3443,7 @@ class ToolSearchOutput(BaseAPITypeExtra):
         ),
     ]
     tools: Annotated[
-        list[Tool],
+        list[ReplayTool],
         Field(
             description=(
                 "The loaded tool definitions returned by tool search."
@@ -2592,7 +3476,6 @@ type ToolSearchOutputTool = Annotated[
     | CodeInterpreterTool
     | ProgrammaticToolCallingParam
     | ImageGenTool
-    | LocalShellToolParam
     | FunctionShellToolParam
     | CustomToolParam
     | ToolSearchOutputNamespaceToolParam
@@ -2663,7 +3546,7 @@ class AdditionalTools(BaseAPITypeExtra):
         Field(description="The role that provided the additional tools."),
     ]
     tools: Annotated[
-        list[Tool],
+        list[ReplayTool],
         Field(
             description=(
                 "The additional tool definitions made available at this item."
@@ -2699,7 +3582,7 @@ class AdditionalToolsItemParam(BaseAPITypeExtra):
         ),
     ]
     tools: Annotated[
-        list[Tool],
+        list[ReplayTool],
         Field(
             description=(
                 "A list of additional tools made available at this item."
@@ -2853,7 +3736,7 @@ class EasyInputMessage(BaseAPITypeExtra):
     Attributes:
         role: The role of the message input. One of `user`,
             `assistant`, `system`, or `developer`.
-        content: Text, image, or audio input to the model, used to
+        content: Text, image, or file input to the model, used to
             generate a response. Can also contain previous assistant
             responses.
         phase: Labels an `assistant` message as intermediate
@@ -2879,8 +3762,8 @@ class EasyInputMessage(BaseAPITypeExtra):
         str | InputMessageContentList,
         Field(
             description=(
-                "Text, image, or audio input to the model, used"
-                " to generate a response.\nCan also contain "
+                "Text, image, or file input to the model, used "
+                "to generate a response.\nCan also contain "
                 "previous assistant responses."
             )
         ),
@@ -3049,26 +3932,32 @@ type OutputItem = Annotated[
         | Annotated[ComputerToolCall, Tag("5")]
         | Annotated[ComputerToolCallOutputResource, Tag("6")]
         | Annotated[ReasoningItem, Tag("7")]
-        | Annotated[Program, Tag("8")]
-        | Annotated[ProgramOutput, Tag("9")]
-        | Annotated[ToolSearchCall, Tag("10")]
-        | Annotated[ToolSearchOutput, Tag("11")]
-        | Annotated[AdditionalTools, Tag("12")]
-        | Annotated[CompactionBody, Tag("13")]
-        | Annotated[ImageGenToolCall, Tag("14")]
-        | Annotated[CodeInterpreterToolCall, Tag("15")]
-        | Annotated[LocalShellToolCall, Tag("16")]
-        | Annotated[LocalShellToolCallOutput, Tag("17")]
-        | Annotated[FunctionShellCall, Tag("18")]
-        | Annotated[FunctionShellCallOutput, Tag("19")]
-        | Annotated[ApplyPatchToolCall, Tag("20")]
-        | Annotated[ApplyPatchToolCallOutput, Tag("21")]
-        | Annotated[MCPToolCall, Tag("22")]
-        | Annotated[MCPListTools, Tag("23")]
-        | Annotated[MCPApprovalRequest, Tag("24")]
-        | Annotated[MCPApprovalResponseResource, Tag("25")]
-        | Annotated[CustomToolCall, Tag("26")]
-        | Annotated[CustomToolCallOutputResource, Tag("27")]
+        | Annotated[ReasoningDeadline, Tag("8")]
+        | Annotated[CurrentTimeReminder, Tag("9")]
+        | Annotated[ClockCall, Tag("10")]
+        | Annotated[ClockCallOutput, Tag("11")]
+        | Annotated[Program, Tag("12")]
+        | Annotated[ProgramOutput, Tag("13")]
+        | Annotated[ToolSearchCall, Tag("14")]
+        | Annotated[ToolSearchOutput, Tag("15")]
+        | Annotated[AdditionalTools, Tag("16")]
+        | Annotated[CompactionBody, Tag("17")]
+        | Annotated[ImageGenToolCall, Tag("18")]
+        | Annotated[CodeInterpreterToolCall, Tag("19")]
+        | Annotated[FunctionShellCall, Tag("20")]
+        | Annotated[FunctionShellCallOutput, Tag("21")]
+        | Annotated[ApplyPatchToolCall, Tag("22")]
+        | Annotated[ApplyPatchToolCallOutput, Tag("23")]
+        | Annotated[MCPToolCall, Tag("24")]
+        | Annotated[MCPListTools, Tag("25")]
+        | Annotated[MCPApprovalRequest, Tag("26")]
+        | Annotated[MCPApprovalResponseResource, Tag("27")]
+        | Annotated[CustomToolCall, Tag("28")]
+        | Annotated[CustomToolCallOutputResource, Tag("29")]
+        | Annotated[VideoMetadataCall, Tag("30")]
+        | Annotated[VideoMetadataCallOutput, Tag("31")]
+        | Annotated[VideoReadCall, Tag("32")]
+        | Annotated[VideoReadCallOutput, Tag("33")]
         | Annotated[UnknownVariant, Tag(UNKNOWN)],
         Discriminator(
             by_type(
@@ -3081,32 +3970,42 @@ type OutputItem = Annotated[
                     "computer_call": "5",
                     "computer_call_output": "6",
                     "reasoning": "7",
-                    "program": "8",
-                    "program_output": "9",
-                    "tool_search_call": "10",
-                    "tool_search_output": "11",
-                    "additional_tools": "12",
-                    "compaction": "13",
-                    "image_generation_call": "14",
-                    "code_interpreter_call": "15",
-                    "local_shell_call": "16",
-                    "local_shell_call_output": "17",
-                    "shell_call": "18",
-                    "shell_call_output": "19",
-                    "apply_patch_call": "20",
-                    "apply_patch_call_output": "21",
-                    "mcp_call": "22",
-                    "mcp_list_tools": "23",
-                    "mcp_approval_request": "24",
-                    "mcp_approval_response": "25",
-                    "custom_tool_call": "26",
-                    "custom_tool_call_output": "27",
+                    "reasoning_deadline": "8",
+                    "current_time_reminder": "9",
+                    "clock_call": "10",
+                    "clock_call_output": "11",
+                    "program": "12",
+                    "program_output": "13",
+                    "tool_search_call": "14",
+                    "tool_search_output": "15",
+                    "additional_tools": "16",
+                    "compaction": "17",
+                    "image_generation_call": "18",
+                    "code_interpreter_call": "19",
+                    "shell_call": "20",
+                    "shell_call_output": "21",
+                    "apply_patch_call": "22",
+                    "apply_patch_call_output": "23",
+                    "mcp_call": "24",
+                    "mcp_list_tools": "25",
+                    "mcp_approval_request": "26",
+                    "mcp_approval_response": "27",
+                    "custom_tool_call": "28",
+                    "custom_tool_call_output": "29",
+                    "video_metadata_call": "30",
+                    "video_metadata_call_output": "31",
+                    "video_read_call": "32",
+                    "video_read_call_output": "33",
                 }
             )
         ),
     ],
     Field(),
 ]
+ClockCall.model_rebuild()
+ClockCallItemParam.model_rebuild()
+ClockCallOutput.model_rebuild()
+ClockCallOutputItemParam.model_rebuild()
 CodeInterpreterToolCall.model_rebuild()
 CompactionBody.model_rebuild()
 CompactionSummaryItemParam.model_rebuild()
@@ -3115,11 +4014,24 @@ ComputerToolCallOutput.model_rebuild()
 ComputerToolCallOutputResource.model_rebuild()
 ContainerReferenceParam.model_rebuild()
 ContainerReferenceResource.model_rebuild()
+CurrentTimeReminder.model_rebuild()
+CurrentTimeReminderItemParam.model_rebuild()
 LocalEnvironmentResource.model_rebuild()
 LocalSkillParam.model_rebuild()
 Program.model_rebuild()
+PromptCacheBreakpointConfig.model_rebuild()
+SvgReasoningParam.model_rebuild()
 UrlCitationBody.model_rebuild()
-WebSearchToolCall.model_rebuild()
+VideoCrop.model_rebuild()
+VideoDimensions.model_rebuild()
+VideoFrame.model_rebuild()
+VideoFrameOptions.model_rebuild()
+VideoMedia.model_rebuild()
+VideoMetadata.model_rebuild()
+VideoMetadataCall.model_rebuild()
+VideoMetadataCallOutput.model_rebuild()
+VideoReadCall.model_rebuild()
+VideoReadCallOutput.model_rebuild()
 ApplyPatchToolCall.model_rebuild()
 ApplyPatchToolCallItemParam.model_rebuild()
 ApplyPatchToolCallOutput.model_rebuild()
@@ -3131,13 +4043,22 @@ CustomToolParam.model_rebuild()
 FunctionShellCall.model_rebuild()
 FunctionShellCallOutputContent.model_rebuild()
 FunctionToolCall.model_rebuild()
+InputFileContent.model_rebuild()
+InputImageContent.model_rebuild()
+InputTextContent.model_rebuild()
 LocalEnvironmentParam.model_rebuild()
 NamespaceToolParam.model_rebuild()
 OutputTextContent.model_rebuild()
 ProgramOutput.model_rebuild()
+ReasoningDeadline.model_rebuild()
+ReasoningDeadlineItemParam.model_rebuild()
 ReasoningItem.model_rebuild()
+ResponseVideoReadTool.model_rebuild()
+SvgParam.model_rebuild()
+ToolSearchCall.model_rebuild()
 ToolSearchCallItemParam.model_rebuild()
 ToolSearchOutputNamespaceToolParam.model_rebuild()
+WebSearchToolCall.model_rebuild()
 AutoCodeInterpreterToolParam.model_rebuild()
 CodeInterpreterTool.model_rebuild()
 ContainerAutoParam.model_rebuild()
@@ -3149,6 +4070,7 @@ FunctionShellCallOutputItemParam.model_rebuild()
 FunctionShellToolParam.model_rebuild()
 FunctionToolCallOutput.model_rebuild()
 FunctionToolCallOutputResource.model_rebuild()
+ImageGenTool.model_rebuild()
 MCPToolCall.model_rebuild()
 ToolSearchOutput.model_rebuild()
 AdditionalTools.model_rebuild()
@@ -3169,6 +4091,10 @@ __all__ = [
     "ApplyPatchToolCallOutput",
     "ApplyPatchToolCallOutputItemParam",
     "AutoCodeInterpreterToolParam",
+    "ClockCall",
+    "ClockCallItemParam",
+    "ClockCallOutput",
+    "ClockCallOutputItemParam",
     "CodeInterpreterTool",
     "CodeInterpreterToolCall",
     "CodeInterpreterToolCallOutputs",
@@ -3186,6 +4112,8 @@ __all__ = [
     "ContainerAutoParamSkills",
     "ContainerReferenceParam",
     "ContainerReferenceResource",
+    "CurrentTimeReminder",
+    "CurrentTimeReminderItemParam",
     "CustomToolCall",
     "CustomToolCallOutput",
     "CustomToolCallOutputResource",
@@ -3199,6 +4127,7 @@ __all__ = [
     "FunctionCallOutputItemParamNamespace",
     "FunctionCallOutputItemParamOutput",
     "FunctionCallOutputItemParamOutput1",
+    "FunctionCallStatus",
     "FunctionShellCall",
     "FunctionShellCallItemParam",
     "FunctionShellCallItemStatus",
@@ -3213,9 +4142,13 @@ __all__ = [
     "FunctionToolCall",
     "FunctionToolCallOutput",
     "FunctionToolCallOutputResource",
+    "ImageGenTool",
     "InputContent",
+    "InputFileContent",
+    "InputImageContent",
     "InputMessage",
     "InputMessageContentList",
+    "InputTextContent",
     "LocalEnvironmentParam",
     "LocalEnvironmentResource",
     "LocalSkillParam",
@@ -3231,10 +4164,21 @@ __all__ = [
     "Program",
     "ProgramOutput",
     "ProgramOutputStatus",
+    "PromptCacheBreakpointConfig",
+    "ReasoningDeadline",
+    "ReasoningDeadlineItemParam",
+    "ReasoningDeadlineReason",
+    "ReasoningEffortEnum",
     "ReasoningItem",
+    "ReplayTool",
+    "ResponseVideoReadTool",
+    "Results",
+    "SvgParam",
+    "SvgReasoningParam",
     "Tool",
     "ToolCallCaller",
     "ToolCallCallerParam",
+    "ToolSearchCall",
     "ToolSearchCallItemParam",
     "ToolSearchOutput",
     "ToolSearchOutputItemParam",
@@ -3244,5 +4188,18 @@ __all__ = [
     "ToolsArray",
     "UnknownVariant",
     "UrlCitationBody",
+    "VideoCrop",
+    "VideoDimensions",
+    "VideoExecution",
+    "VideoFrame",
+    "VideoFrameOptions",
+    "VideoMedia",
+    "VideoMetadata",
+    "VideoMetadataCall",
+    "VideoMetadataCallOutput",
+    "VideoModality",
+    "VideoReadCall",
+    "VideoReadCallOutput",
+    "WebSearchResult",
     "WebSearchToolCall",
 ]

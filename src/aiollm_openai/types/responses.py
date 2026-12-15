@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from enum import StrEnum
 from typing import Annotated, Literal
 
 from pydantic import Discriminator, Field, Tag
@@ -11,15 +12,17 @@ from aiollm.types.base import BaseAPITypeExtra
 from aiollm.types.unknown import UNKNOWN, by_type
 
 from .images import ResolvedImageOptions
-from .messages import InputFileContent, InputImageContent, InputTextContent
 from .shared import (
     AdditionalToolsItemParam,
     ApplyPatchToolCallItemParam,
     ApplyPatchToolCallOutputItemParam,
+    ClockCallItemParam,
+    ClockCallOutputItemParam,
     CodeInterpreterToolCall,
     CompactionSummaryItemParam,
     ComputerCallOutputItemParam,
     ComputerToolCall,
+    CurrentTimeReminderItemParam,
     CustomToolCall,
     CustomToolCallOutput,
     EasyInputMessage,
@@ -27,10 +30,15 @@ from .shared import (
     FunctionShellCallItemParam,
     FunctionShellCallOutputItemParam,
     FunctionToolCall,
+    InputFileContent,
+    InputImageContent,
     InputMessage,
+    InputTextContent,
     MCPToolCall,
     OutputItem,
     OutputMessage,
+    ReasoningDeadlineItemParam,
+    ReasoningEffortEnum,
     ReasoningItem,
     ToolsArray,
     ToolSearchCallItemParam,
@@ -41,8 +49,6 @@ from .shared import (
 from .tools import (
     FileSearchToolCall,
     ImageGenToolCall,
-    LocalShellToolCall,
-    LocalShellToolCallOutput,
     MCPApprovalRequest,
     MCPApprovalResponse,
     MCPListTools,
@@ -76,6 +82,17 @@ type CyberAccessProgramEnum = str
 type InputRemovalReason = str
 
 
+class ItemReferenceParamTypeItemReferenceParamTypeEnum(StrEnum):
+    """`ItemReferenceParamTypeItemReferenceParamTypeEnum`."""
+
+    item_reference = "item_reference"
+
+
+type ItemReferenceParamType = (
+    ItemReferenceParamTypeItemReferenceParamTypeEnum | None
+)
+
+
 class ItemReferenceParam(BaseAPITypeExtra):
     """An internal identifier for an item to reference.
 
@@ -84,7 +101,7 @@ class ItemReferenceParam(BaseAPITypeExtra):
     """
 
     __upstream_schema__ = "ItemReferenceParam"
-    type: Literal["item_reference"] | None = None
+    type: ItemReferenceParamType | None = None
     id: Annotated[str, Field(description="The ID of the item to reference.")]
 
 
@@ -101,7 +118,7 @@ type MisalignmentErrorDetailsResourceReviewTarget = Annotated[
         pattern="^[A-Za-z0-9._~:-]+$",
     ),
 ]
-type ModelIdsShared = Annotated[str, Field(examples=["gpt-6.2-astra"])]
+type ModelIdsShared = Annotated[str, Field(examples=["gpt-6.3-astra"])]
 type ModelResponsePropertiesTopLogprobs = Annotated[
     int,
     Field(
@@ -340,6 +357,43 @@ class ModerationResultBody(BaseAPITypeExtra):
     ]
 
 
+class PersistentReasoning(BaseAPITypeExtra):
+    """`PersistentReasoning` from the OpenAI API."""
+
+    __upstream_schema__ = "PersistentReasoning"
+    deadline: Literal["24h"]
+
+
+class PersistentReasoningParam(BaseAPITypeExtra):
+    """`PersistentReasoningParam` from the OpenAI API.
+
+    To enable persistent reasoning, set `deadline` to `"24h"`, enable
+    the
+    `clock` tool, and omit `reasoning.effort` or set it to null. Tool
+    results and mid-turn instructions keep the existing deadline. A
+    new
+    user turn after a final answer starts another 24 hours.
+
+    Attributes:
+        deadline: Allow up to 24 hours for the turn, including time
+            spent waiting for tools. The `reasoning_deadline` item
+            records the exact UTC cutoff.
+    """
+
+    __upstream_schema__ = "PersistentReasoningParam"
+    deadline: Annotated[
+        Literal["24h"],
+        Field(
+            description=(
+                "Allow up to 24 hours for the turn, including "
+                "time spent waiting for tools. The "
+                "`reasoning_deadline` item records the exact "
+                "UTC cutoff."
+            )
+        ),
+    ]
+
+
 class ProgramItemParam(BaseAPITypeExtra):
     """`ProgramItemParam` from the OpenAI API.
 
@@ -489,6 +543,7 @@ class PromptCacheUnavailableDiagnosticsBody(BaseAPITypeExtra):
     type: Literal["unavailable"]
 
 
+type ReasoningContextEffectiveEnum = str
 type ReasoningEffort = str | None
 
 
@@ -507,6 +562,7 @@ class ReasoningInputTransformation(BaseAPITypeExtra):
 
 
 type ReasoningModeEnum = str
+type ReasoningSummaryEnum = str
 type ResponseTopLogprobs = Annotated[
     int,
     Field(
@@ -599,29 +655,6 @@ class ResponseIncompleteDetails(BaseAPITypeExtra):
                 "`response.steer` event. The server can then "
                 "create\na successor response automatically "
                 "with the queued input."
-            )
-        ),
-    ] = None
-
-
-class ResponseConfigurationUpdateItemParamReasoning(BaseAPITypeExtra):
-    """Updates to reasoning configuration.
-
-    Only effort is supported.
-
-    Attributes:
-        effort: The reasoning effort to use for subsequent responses
-            until another configuration update replaces it.
-    """
-
-    __upstream_schema__ = ()
-    effort: Annotated[
-        ReasoningEffort | None,
-        Field(
-            description=(
-                "The reasoning effort to use for subsequent "
-                "responses until another\nconfiguration update "
-                "replaces it."
             )
         ),
     ] = None
@@ -842,6 +875,12 @@ class FieldMisalignmentSteer(BaseAPITypeExtra):
     ]
 
 
+type Context = ReasoningContextEffectiveEnum | None
+type Effort = ReasoningEffortEnum | None
+type GenerateSummary = ReasoningSummaryEnum | None
+type Summary = ReasoningSummaryEnum | None
+
+
 class AccessProgramsBody(BaseAPITypeExtra):
     """`AccessProgramsBody` from the OpenAI API.
 
@@ -859,6 +898,55 @@ class AccessProgramsBody(BaseAPITypeExtra):
             )
         ),
     ]
+
+
+class ExperimentalReasoning(BaseAPITypeExtra):
+    """`ExperimentalReasoning` from the OpenAI API.
+
+    Attributes:
+        persistent: The active deadline setting is `"24h"`. The
+            latest `reasoning_deadline` item in the conversation
+            gives the exact UTC cutoff.
+    """
+
+    __upstream_schema__ = "ExperimentalReasoning"
+    persistent: Annotated[
+        PersistentReasoning,
+        Field(
+            description=(
+                'The active deadline setting is `"24h"`. The '
+                "latest `reasoning_deadline` item in the "
+                "conversation gives the exact UTC cutoff."
+            )
+        ),
+    ]
+
+
+class ExperimentalReasoningParam(BaseAPITypeExtra):
+    """`ExperimentalReasoningParam` from the OpenAI API.
+
+    Attributes:
+        persistent: To enable persistent reasoning, set `deadline` to
+            `"24h"`, enable the `clock` tool, and omit
+            `reasoning.effort` or set it to null. Tool results and
+            mid-turn instructions keep the existing deadline. A new
+            user turn after a final answer starts another 24 hours.
+    """
+
+    __upstream_schema__ = "ExperimentalReasoningParam"
+    persistent: Annotated[
+        PersistentReasoningParam | None,
+        Field(
+            description=(
+                "To enable persistent reasoning, set `deadline`"
+                ' to `"24h"`, enable the `clock` tool, and omit'
+                " `reasoning.effort` or set it to null. Tool "
+                "results and mid-turn instructions keep the "
+                "existing deadline. A new user turn after a "
+                "final answer starts another 24 hours."
+            )
+        ),
+    ] = None
 
 
 class MisalignmentErrorDetailsResource(BaseAPITypeExtra):
@@ -894,7 +982,7 @@ class MisalignmentErrorDetailsResource(BaseAPITypeExtra):
 
 
 type ModelIdsResponses = Annotated[
-    ModelIdsShared | str, Field(examples=["gpt-6.2-astra"])
+    ModelIdsShared | str, Field(examples=["gpt-6.3-astra"])
 ]
 
 
@@ -997,33 +1085,52 @@ type PromptCacheDiagnostics = Annotated[
 ]
 
 
-class Reasoning(BaseAPITypeExtra):
-    """`Reasoning` from the OpenAI API (upstream: `Reasoning`).
-
-    Configuration options for [reasoning
-    models](https://developers.openai.com/api/docs/guides/reasoning).
+class ResolvedReasoning(BaseAPITypeExtra):
+    """The reasoning settings used for this response.
 
     Attributes:
-        mode: Controls the reasoning execution mode for the request.
-            When returned on a response, this is the effective
-            execution mode.
+        experimental: Experimental reasoning capabilities used for
+            this response.
     """
 
-    __upstream_schema__ = "Reasoning"
-    mode: Annotated[
-        ReasoningModeEnum | None,
+    __upstream_schema__ = "ResolvedReasoning"
+    mode: ReasoningModeEnum | None = None
+    effort: Effort | None = None
+    summary: Summary | None = None
+    context: Context | None = None
+    generate_summary: Annotated[
+        GenerateSummary | None, Field(deprecated=True)
+    ] = None
+    experimental: Annotated[
+        ExperimentalReasoning | None,
         Field(
             description=(
-                "Controls the reasoning execution mode for the "
-                "request.\n\nWhen returned on a response, this "
-                "is the effective execution mode."
+                "Experimental reasoning capabilities used for this response."
             )
         ),
     ] = None
-    effort: ReasoningEffort | None = None
-    summary: str | None = None
-    context: str | None = None
-    generate_summary: str | None = None
+
+
+class ResponseConfigurationUpdateItemParamReasoning(BaseAPITypeExtra):
+    """Update the reasoning settings.
+
+    Attributes:
+        effort: The reasoning effort to use for subsequent responses
+            until another configuration update replaces it.
+    """
+
+    __upstream_schema__ = ()
+    experimental: ExperimentalReasoningParam | None = None
+    effort: Annotated[
+        ReasoningEffort | None,
+        Field(
+            description=(
+                "The reasoning effort to use for subsequent "
+                "responses until another\nconfiguration update "
+                "replaces it."
+            )
+        ),
+    ] = None
 
 
 class ResponseConfigurationUpdateItemParamText(BaseAPITypeExtra):
@@ -1060,8 +1167,7 @@ class ResponseConfigurationUpdateItemParam(BaseAPITypeExtra):
 
     Attributes:
         type: The item type. Always `configuration_update`.
-        reasoning: Updates to reasoning configuration. Only effort is
-            supported.
+        reasoning: Update the reasoning settings.
         text: The text output configuration for subsequent responses.
     """
 
@@ -1073,11 +1179,7 @@ class ResponseConfigurationUpdateItemParam(BaseAPITypeExtra):
     ]
     reasoning: Annotated[
         ResponseConfigurationUpdateItemParamReasoning | None,
-        Field(
-            description=(
-                "Updates to reasoning configuration. Only effort is supported."
-            )
-        ),
+        Field(description="Update the reasoning settings."),
     ] = None
     text: Annotated[
         ResponseConfigurationUpdateItemParamText | None,
@@ -1170,8 +1272,10 @@ type TextResponseFormatConfiguration = Annotated[
 class PromptPrompt(BaseAPITypeExtra):
     """Reference to a prompt template and its variables.
 
-    [Learn
-    more](https://developers.openai.com/api/docs/guides/text?api-mode=responses#version-prompts-in-code).
+    This field is deprecated in favor of [prompts in application
+    code](https://developers.openai.com/api/docs/guides/prompting/migrate-from-prompt-object).
+    OpenAI scheduled the shutdown of saved prompts for November 30,
+    2026.
 
     Attributes:
         id: The unique identifier of the prompt template to use.
@@ -1218,11 +1322,18 @@ class ResponseProperties(BaseAPITypeExtra):
 
     Attributes:
         model: Model ID used to generate the response, like
-            `gpt-6.2-astra`. OpenAI offers a wide range of models
+            `gpt-6.3-astra`. OpenAI offers a wide range of models
             with different capabilities, performance characteristics,
             and price points. Refer to the [model
             guide](https://developers.openai.com/api/docs/models) to
-            browse and compare available models.
+            browse and compare available models. The Daybreak Blue
+            and Daybreak Red latest aliases are deprecated. For
+            organizations with an approved exception, retirement is
+            scheduled for 2026-12-14. Use a supported explicit model
+            ID available to your project. For response creation
+            requests, choose an access_programs.cyber value
+            compatible with the model and your approved access. See
+            https://developers.openai.com/api/docs/guides/daybreak.
         text: Configuration options for a text response from the
             model. Can be plain text or structured JSON data. Learn
             more: - [Text inputs and
@@ -1245,13 +1356,23 @@ class ResponseProperties(BaseAPITypeExtra):
         Field(
             description=(
                 "Model ID used to generate the response, like "
-                "`gpt-6.2-astra`. OpenAI\noffers a wide range "
+                "`gpt-6.3-astra`. OpenAI\noffers a wide range "
                 "of models with different capabilities, "
                 "performance\ncharacteristics, and price "
                 "points. Refer to the [model "
                 "guide](https://developers.openai.com/api/docs/"
                 "models)\nto browse and compare available "
-                "models."
+                "models.\n\nThe Daybreak Blue and Daybreak Red "
+                "latest aliases are deprecated. For\n"
+                "organizations with an approved exception, "
+                "retirement is scheduled for 2026-12-14. Use a"
+                "\nsupported explicit model ID available to "
+                "your project. For response creation requests,"
+                "\nchoose an access_programs.cyber value "
+                "compatible with the model and your approved "
+                "access.\nSee "
+                "https://developers.openai.com/api/docs/guides/"
+                "daybreak."
             )
         ),
     ] = None
@@ -1260,80 +1381,46 @@ class ResponseProperties(BaseAPITypeExtra):
     text: ResponseTextParam | None = None
     tools: ToolsArray | None = None
     tool_choice: ToolChoiceParam | None = None
-    prompt: Prompt | None = None
+    prompt: Annotated[Prompt | None, Field(deprecated=True)] = None
 
 
-type InputItem = Annotated[
-    Annotated[EasyInputMessage | InputMessage | OutputMessage, Tag("0")]
-    | Annotated[FileSearchToolCall, Tag("1")]
-    | Annotated[ComputerToolCall, Tag("2")]
-    | Annotated[ComputerCallOutputItemParam, Tag("3")]
-    | Annotated[WebSearchToolCall, Tag("4")]
-    | Annotated[FunctionToolCall, Tag("5")]
-    | Annotated[FunctionCallOutputItemParam, Tag("6")]
-    | Annotated[ToolSearchCallItemParam, Tag("7")]
-    | Annotated[ToolSearchOutputItemParam, Tag("8")]
-    | Annotated[AdditionalToolsItemParam, Tag("9")]
-    | Annotated[ResponseConfigurationUpdateItemParam, Tag("10")]
-    | Annotated[ReasoningItem, Tag("11")]
-    | Annotated[CompactionSummaryItemParam, Tag("12")]
-    | Annotated[ImageGenToolCall, Tag("13")]
-    | Annotated[CodeInterpreterToolCall, Tag("14")]
-    | Annotated[LocalShellToolCall, Tag("15")]
-    | Annotated[LocalShellToolCallOutput, Tag("16")]
-    | Annotated[FunctionShellCallItemParam, Tag("17")]
-    | Annotated[FunctionShellCallOutputItemParam, Tag("18")]
-    | Annotated[ApplyPatchToolCallItemParam, Tag("19")]
-    | Annotated[ApplyPatchToolCallOutputItemParam, Tag("20")]
-    | Annotated[MCPListTools, Tag("21")]
-    | Annotated[MCPApprovalRequest, Tag("22")]
-    | Annotated[MCPApprovalResponse, Tag("23")]
-    | Annotated[MCPToolCall, Tag("24")]
-    | Annotated[CustomToolCallOutput, Tag("25")]
-    | Annotated[CustomToolCall, Tag("26")]
-    | Annotated[CompactionTriggerItemParam, Tag("27")]
-    | Annotated[ItemReferenceParam, Tag("28")]
-    | Annotated[ProgramItemParam, Tag("29")]
-    | Annotated[ProgramOutputItemParam, Tag("30")]
-    | Annotated[UnknownVariant, Tag(UNKNOWN)],
-    Discriminator(
-        by_type(
-            {
-                "message": "0",
-                "file_search_call": "1",
-                "computer_call": "2",
-                "computer_call_output": "3",
-                "web_search_call": "4",
-                "function_call": "5",
-                "function_call_output": "6",
-                "tool_search_call": "7",
-                "tool_search_output": "8",
-                "additional_tools": "9",
-                "configuration_update": "10",
-                "reasoning": "11",
-                "compaction": "12",
-                "image_generation_call": "13",
-                "code_interpreter_call": "14",
-                "local_shell_call": "15",
-                "local_shell_call_output": "16",
-                "shell_call": "17",
-                "shell_call_output": "18",
-                "apply_patch_call": "19",
-                "apply_patch_call_output": "20",
-                "mcp_list_tools": "21",
-                "mcp_approval_request": "22",
-                "mcp_approval_response": "23",
-                "mcp_call": "24",
-                "custom_tool_call_output": "25",
-                "custom_tool_call": "26",
-                "compaction_trigger": "27",
-                "item_reference": "28",
-                "program": "29",
-                "program_output": "30",
-            }
-        )
-    ),
-]
+type InputItem = (
+    EasyInputMessage
+    | InputMessage
+    | OutputMessage
+    | FileSearchToolCall
+    | ComputerToolCall
+    | ComputerCallOutputItemParam
+    | WebSearchToolCall
+    | FunctionToolCall
+    | FunctionCallOutputItemParam
+    | ToolSearchCallItemParam
+    | ToolSearchOutputItemParam
+    | AdditionalToolsItemParam
+    | ResponseConfigurationUpdateItemParam
+    | ReasoningItem
+    | ReasoningDeadlineItemParam
+    | CurrentTimeReminderItemParam
+    | ClockCallItemParam
+    | ClockCallOutputItemParam
+    | CompactionSummaryItemParam
+    | ImageGenToolCall
+    | CodeInterpreterToolCall
+    | FunctionShellCallItemParam
+    | FunctionShellCallOutputItemParam
+    | ApplyPatchToolCallItemParam
+    | ApplyPatchToolCallOutputItemParam
+    | MCPListTools
+    | MCPApprovalRequest
+    | MCPApprovalResponse
+    | MCPToolCall
+    | CustomToolCallOutput
+    | CustomToolCall
+    | CompactionTriggerItemParam
+    | ItemReferenceParam
+    | ProgramItemParam
+    | ProgramOutputItemParam
+)
 type Item = Annotated[
     Annotated[
         Annotated[InputMessage | OutputMessage, Tag("0")]
@@ -1348,21 +1435,23 @@ type Item = Annotated[
         | Annotated[AdditionalToolsItemParam, Tag("9")]
         | Annotated[ResponseConfigurationUpdateItemParam, Tag("10")]
         | Annotated[ReasoningItem, Tag("11")]
-        | Annotated[CompactionSummaryItemParam, Tag("12")]
-        | Annotated[ImageGenToolCall, Tag("13")]
-        | Annotated[CodeInterpreterToolCall, Tag("14")]
-        | Annotated[LocalShellToolCall, Tag("15")]
-        | Annotated[LocalShellToolCallOutput, Tag("16")]
-        | Annotated[FunctionShellCallItemParam, Tag("17")]
-        | Annotated[FunctionShellCallOutputItemParam, Tag("18")]
-        | Annotated[ApplyPatchToolCallItemParam, Tag("19")]
-        | Annotated[ApplyPatchToolCallOutputItemParam, Tag("20")]
-        | Annotated[MCPListTools, Tag("21")]
-        | Annotated[MCPApprovalRequest, Tag("22")]
-        | Annotated[MCPApprovalResponse, Tag("23")]
-        | Annotated[MCPToolCall, Tag("24")]
-        | Annotated[CustomToolCallOutput, Tag("25")]
-        | Annotated[CustomToolCall, Tag("26")]
+        | Annotated[ReasoningDeadlineItemParam, Tag("12")]
+        | Annotated[CurrentTimeReminderItemParam, Tag("13")]
+        | Annotated[ClockCallItemParam, Tag("14")]
+        | Annotated[ClockCallOutputItemParam, Tag("15")]
+        | Annotated[CompactionSummaryItemParam, Tag("16")]
+        | Annotated[ImageGenToolCall, Tag("17")]
+        | Annotated[CodeInterpreterToolCall, Tag("18")]
+        | Annotated[FunctionShellCallItemParam, Tag("19")]
+        | Annotated[FunctionShellCallOutputItemParam, Tag("20")]
+        | Annotated[ApplyPatchToolCallItemParam, Tag("21")]
+        | Annotated[ApplyPatchToolCallOutputItemParam, Tag("22")]
+        | Annotated[MCPListTools, Tag("23")]
+        | Annotated[MCPApprovalRequest, Tag("24")]
+        | Annotated[MCPApprovalResponse, Tag("25")]
+        | Annotated[MCPToolCall, Tag("26")]
+        | Annotated[CustomToolCallOutput, Tag("27")]
+        | Annotated[CustomToolCall, Tag("28")]
         | Annotated[UnknownVariant, Tag(UNKNOWN)],
         Discriminator(
             by_type(
@@ -1379,21 +1468,23 @@ type Item = Annotated[
                     "additional_tools": "9",
                     "configuration_update": "10",
                     "reasoning": "11",
-                    "compaction": "12",
-                    "image_generation_call": "13",
-                    "code_interpreter_call": "14",
-                    "local_shell_call": "15",
-                    "local_shell_call_output": "16",
-                    "shell_call": "17",
-                    "shell_call_output": "18",
-                    "apply_patch_call": "19",
-                    "apply_patch_call_output": "20",
-                    "mcp_list_tools": "21",
-                    "mcp_approval_request": "22",
-                    "mcp_approval_response": "23",
-                    "mcp_call": "24",
-                    "custom_tool_call_output": "25",
-                    "custom_tool_call": "26",
+                    "reasoning_deadline": "12",
+                    "current_time_reminder": "13",
+                    "clock_call": "14",
+                    "clock_call_output": "15",
+                    "compaction": "16",
+                    "image_generation_call": "17",
+                    "code_interpreter_call": "18",
+                    "shell_call": "19",
+                    "shell_call_output": "20",
+                    "apply_patch_call": "21",
+                    "apply_patch_call_output": "22",
+                    "mcp_list_tools": "23",
+                    "mcp_approval_request": "24",
+                    "mcp_approval_response": "25",
+                    "mcp_call": "26",
+                    "custom_tool_call_output": "27",
+                    "custom_tool_call": "28",
                 }
             )
         ),
@@ -1437,11 +1528,18 @@ class Response(BaseAPITypeExtra):
             information. [Learn
     more](https://developers.openai.com/api/docs/guides/safety-best-practices#implement-safety-identifiers).
         model: Model ID used to generate the response, like
-            `gpt-6.2-astra`. OpenAI offers a wide range of models
+            `gpt-6.3-astra`. OpenAI offers a wide range of models
             with different capabilities, performance characteristics,
             and price points. Refer to the [model
             guide](https://developers.openai.com/api/docs/models) to
-            browse and compare available models.
+            browse and compare available models. The Daybreak Blue
+            and Daybreak Red latest aliases are deprecated. For
+            organizations with an approved exception, retirement is
+            scheduled for 2026-12-14. Use a supported explicit model
+            ID available to your project. For response creation
+            requests, choose an access_programs.cyber value
+            compatible with the model and your approved access. See
+            https://developers.openai.com/api/docs/guides/daybreak.
         text: Configuration options for a text response from the
             model. Can be plain text or structured JSON data. Learn
             more: - [Text inputs and
@@ -1474,8 +1572,7 @@ class Response(BaseAPITypeExtra):
             assuming it's an `assistant` message with the content
             generated by the model, you might consider using the
             `output_text` property where supported in SDKs.
-        reasoning: Configuration options for [reasoning
-    models](https://developers.openai.com/api/docs/guides/reasoning).
+        reasoning: The reasoning settings used for this response.
         usage: Represents token usage details including input tokens,
             output tokens, a breakdown of output tokens, and the
             total tokens used.
@@ -1541,13 +1638,23 @@ class Response(BaseAPITypeExtra):
         Field(
             description=(
                 "Model ID used to generate the response, like "
-                "`gpt-6.2-astra`. OpenAI\noffers a wide range "
+                "`gpt-6.3-astra`. OpenAI\noffers a wide range "
                 "of models with different capabilities, "
                 "performance\ncharacteristics, and price "
                 "points. Refer to the [model "
                 "guide](https://developers.openai.com/api/docs/"
                 "models)\nto browse and compare available "
-                "models."
+                "models.\n\nThe Daybreak Blue and Daybreak Red "
+                "latest aliases are deprecated. For\n"
+                "organizations with an approved exception, "
+                "retirement is scheduled for 2026-12-14. Use a"
+                "\nsupported explicit model ID available to "
+                "your project. For response creation requests,"
+                "\nchoose an access_programs.cyber value "
+                "compatible with the model and your approved "
+                "access.\nSee "
+                "https://developers.openai.com/api/docs/guides/"
+                "daybreak."
             )
         ),
     ]
@@ -1556,7 +1663,7 @@ class Response(BaseAPITypeExtra):
     text: ResponseTextParam | None = None
     tools: ToolsArray
     tool_choice: ToolChoiceParam
-    prompt: Prompt | None = None
+    prompt: Annotated[Prompt | None, Field(deprecated=True)] = None
     image: ResolvedImageOptions | None = None
     service_tier: ServiceTierResponses | None = None
     truncation: str | None = None
@@ -1618,7 +1725,7 @@ class Response(BaseAPITypeExtra):
             )
         ),
     ]
-    reasoning: Reasoning | None = None
+    reasoning: ResolvedReasoning | None = None
     instructions: str | list[InputItem] | None = None
     output_text: str | None = None
     usage: ResponseUsage | None = None
@@ -1663,6 +1770,8 @@ ItemReferenceParam.model_rebuild()
 ModelResponseProperties.model_rebuild()
 ModerationErrorBody.model_rebuild()
 ModerationResultBody.model_rebuild()
+PersistentReasoning.model_rebuild()
+PersistentReasoningParam.model_rebuild()
 ProgramItemParam.model_rebuild()
 PromptCacheComparisonResponseNotFoundDiagnosticsBody.model_rebuild()
 PromptCacheHitDiagnosticsBody.model_rebuild()
@@ -1671,7 +1780,6 @@ PromptCacheOptions.model_rebuild()
 PromptCacheUnavailableDiagnosticsBody.model_rebuild()
 ReasoningInputTransformation.model_rebuild()
 ResponseIncompleteDetails.model_rebuild()
-ResponseConfigurationUpdateItemParamReasoning.model_rebuild()
 ResponseConversation.model_rebuild()
 ResponseFormatJsonObject.model_rebuild()
 ResponseFormatJsonSchemaSchema.model_rebuild()
@@ -1681,10 +1789,13 @@ ResponseLogProb.model_rebuild()
 TextResponseFormatJsonSchema.model_rebuild()
 FieldMisalignmentSteer.model_rebuild()
 AccessProgramsBody.model_rebuild()
+ExperimentalReasoning.model_rebuild()
+ExperimentalReasoningParam.model_rebuild()
 MisalignmentErrorDetailsResource.model_rebuild()
 Moderation.model_rebuild()
 ProgramOutputItemParam.model_rebuild()
-Reasoning.model_rebuild()
+ResolvedReasoning.model_rebuild()
+ResponseConfigurationUpdateItemParamReasoning.model_rebuild()
 ResponseConfigurationUpdateItemParamText.model_rebuild()
 ResponseConfigurationUpdateItemParam.model_rebuild()
 ResponseErrorResponseError.model_rebuild()
@@ -1696,13 +1807,20 @@ __all__ = [
     "AccessProgramsBody",
     "CacheMissReasonTypeEnum",
     "CompactionTriggerItemParam",
+    "Context",
     "CyberAccessProgramEnum",
+    "Effort",
+    "ExperimentalReasoning",
+    "ExperimentalReasoningParam",
     "FieldMisalignmentErrorType",
     "FieldMisalignmentSteer",
+    "GenerateSummary",
     "InputItem",
     "InputRemovalReason",
     "Item",
     "ItemReferenceParam",
+    "ItemReferenceParamType",
+    ("ItemReferenceParamTypeItemReferenceParamTypeEnum"),
     "Metadata",
     "MisalignmentErrorDetailsResource",
     "MisalignmentErrorDetailsResourceReviewTarget",
@@ -1717,6 +1835,8 @@ __all__ = [
     "ModerationErrorBody",
     "ModerationInputType",
     "ModerationResultBody",
+    "PersistentReasoning",
+    "PersistentReasoningParam",
     "ProgramItemParam",
     "ProgramOutputItemParam",
     "ProgramOutputItemStatus",
@@ -1729,10 +1849,12 @@ __all__ = [
     "PromptCacheOptions",
     "PromptCacheUnavailableDiagnosticsBody",
     "PromptPrompt",
-    "Reasoning",
+    "ReasoningContextEffectiveEnum",
     "ReasoningEffort",
     "ReasoningInputTransformation",
     "ReasoningModeEnum",
+    "ReasoningSummaryEnum",
+    "ResolvedReasoning",
     "Response",
     "ResponseConfigurationUpdateItemParam",
     "ResponseConfigurationUpdateItemParamReasoning",
@@ -1755,6 +1877,7 @@ __all__ = [
     "ResponseTopLogprobs",
     "ResponseTopP",
     "ServiceTierResponses",
+    "Summary",
     "TextResponseFormatConfiguration",
     "TextResponseFormatJsonSchema",
     "Verbosity",

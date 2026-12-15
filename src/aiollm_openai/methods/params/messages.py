@@ -12,7 +12,6 @@ from aiollm.types.base import BaseAPIType
 from .files import (
     ContainerFileCitationBody,
     FileCitationBody,
-    FileDetailEnum,
     FileInputDetail,
     FilePath,
 )
@@ -109,37 +108,6 @@ class PromptCacheBreakpointConfig(BaseAPIType):
     """
 
     __upstream_schema__ = "PromptCacheBreakpointConfig"
-    model_config = ConfigDict(extra="forbid")
-    mode: Annotated[
-        Literal["explicit"],
-        Field(description="The breakpoint mode. Always `explicit`."),
-    ] = "explicit"
-    ttl: Annotated[
-        Literal["30m", "12h"] | MISSING,
-        Field(
-            description=(
-                "The minimum lifetime of this cache breakpoint."
-                " Defaults to the request TTL."
-            )
-        ),
-    ] = MISSING
-
-
-class PromptCacheBreakpointParam(BaseAPIType):
-    """Marks the exact end of a reusable prompt prefix.
-
-    When `ttl` is omitted, the breakpoint inherits the request's
-    `prompt_cache_options.ttl`; the boundary is not rounded to a
-    token
-    block.
-
-    Attributes:
-        mode: The breakpoint mode. Always `explicit`.
-        ttl: The minimum lifetime of this cache breakpoint. Defaults
-            to the request TTL.
-    """
-
-    __upstream_schema__ = "PromptCacheBreakpointParam"
     model_config = ConfigDict(extra="forbid")
     mode: Annotated[
         Literal["explicit"],
@@ -282,6 +250,13 @@ class UrlCitationBody(BaseAPIType):
     title: Annotated[str, Field(description="The title of the web resource.")]
 
 
+type SearchContentTypes = Annotated[
+    list[SearchContentType],
+    Field(
+        description=("The content types to include in web search results."),
+        min_length=1,
+    ),
+]
 type Annotation = Annotated[
     FileCitationBody | UrlCitationBody | ContainerFileCitationBody | FilePath,
     Field(
@@ -363,57 +338,6 @@ class InputFileContent(BaseAPIType):
     ] = MISSING
 
 
-class InputFileContentParam(BaseAPIType):
-    """A file input to the model.
-
-    Attributes:
-        type: The type of the input item. Always `input_file`.
-        file_data: The base64-encoded data of the file to be sent to
-            the model.
-        detail: The detail level of the file to be sent to the model.
-            Use `auto` to let the system select the detail level; for
-            GPT-5.6 and later models, `auto` uses high-quality
-            rendering, which may increase input token usage. Use
-            `low` for lower-cost rendering, or `high` to render the
-            file at higher quality. Defaults to `auto`.
-        prompt_cache_breakpoint: Marks the exact end of a reusable
-            prompt prefix. When `ttl` is omitted, the breakpoint
-            inherits the request's `prompt_cache_options.ttl`; the
-            boundary is not rounded to a token block.
-    """
-
-    __upstream_schema__ = "InputFileContentParam"
-    model_config = ConfigDict(extra="forbid")
-    type: Annotated[
-        Literal["input_file"],
-        Field(
-            description=("The type of the input item. Always `input_file`.")
-        ),
-    ] = "input_file"
-    file_id: str | None | MISSING = MISSING
-    filename: str | None | MISSING = MISSING
-    file_data: InputFileContentParamFileData | None | MISSING = MISSING
-    file_url: AnyUrl | None | MISSING = MISSING
-    detail: Annotated[
-        FileDetailEnum | MISSING,
-        Field(
-            description=(
-                "The detail level of the file to be sent to the"
-                " model. Use `auto` to let the system select "
-                "the detail level; for GPT-5.6 and later "
-                "models, `auto` uses high-quality rendering, "
-                "which may increase input token usage. Use "
-                "`low` for lower-cost rendering, or `high` to "
-                "render the file at higher quality. Defaults to"
-                " `auto`."
-            )
-        ),
-    ] = MISSING
-    prompt_cache_breakpoint: PromptCacheBreakpointParam | None | MISSING = (
-        MISSING
-    )
-
-
 class InputImageContent(BaseAPIType):
     """An image input to the model.
 
@@ -454,41 +378,6 @@ class InputImageContent(BaseAPIType):
     prompt_cache_breakpoint: PromptCacheBreakpointConfig | MISSING = MISSING
 
 
-class InputImageContentParamAutoParam(BaseAPIType):
-    """An image input to the model.
-
-    Learn about [image
-    inputs](https://developers.openai.com/api/docs/guides/images-vision)
-
-    Attributes:
-        type: The type of the input item. Always `input_image`.
-        image_url: The URL of the image to be sent to the model. A
-            fully qualified URL or base64 encoded image in a data
-            URL.
-        prompt_cache_breakpoint: Marks the exact end of a reusable
-            prompt prefix. When `ttl` is omitted, the breakpoint
-            inherits the request's `prompt_cache_options.ttl`; the
-            boundary is not rounded to a token block.
-    """
-
-    __upstream_schema__ = "InputImageContentParamAutoParam"
-    model_config = ConfigDict(extra="forbid")
-    type: Annotated[
-        Literal["input_image"],
-        Field(
-            description=("The type of the input item. Always `input_image`.")
-        ),
-    ] = "input_image"
-    image_url: InputImageContentParamAutoParamImageUrl | None | MISSING = (
-        MISSING
-    )
-    file_id: str | None | MISSING = MISSING
-    detail: DetailEnum | None | MISSING = MISSING
-    prompt_cache_breakpoint: PromptCacheBreakpointParam | None | MISSING = (
-        MISSING
-    )
-
-
 class InputTextContent(BaseAPIType):
     """A text input to the model.
 
@@ -511,35 +400,6 @@ class InputTextContent(BaseAPIType):
     ] = "input_text"
     text: Annotated[str, Field(description="The text input to the model.")]
     prompt_cache_breakpoint: PromptCacheBreakpointConfig | MISSING = MISSING
-
-
-class InputTextContentParam(BaseAPIType):
-    """A text input to the model.
-
-    Attributes:
-        type: The type of the input item. Always `input_text`.
-        text: The text input to the model.
-        prompt_cache_breakpoint: Marks the exact end of a reusable
-            prompt prefix. When `ttl` is omitted, the breakpoint
-            inherits the request's `prompt_cache_options.ttl`; the
-            boundary is not rounded to a token block.
-    """
-
-    __upstream_schema__ = "InputTextContentParam"
-    model_config = ConfigDict(extra="forbid")
-    type: Annotated[
-        Literal["input_text"],
-        Field(
-            description=("The type of the input item. Always `input_text`.")
-        ),
-    ] = "input_text"
-    text: Annotated[
-        str,
-        Field(description="The text input to the model.", max_length=10485760),
-    ]
-    prompt_cache_breakpoint: PromptCacheBreakpointParam | None | MISSING = (
-        MISSING
-    )
 
 
 class LogProb(BaseAPIType):
@@ -655,7 +515,7 @@ class EasyInputMessage(BaseAPIType):
     Attributes:
         role: The role of the message input. One of `user`,
             `assistant`, `system`, or `developer`.
-        content: Text, image, or audio input to the model, used to
+        content: Text, image, or file input to the model, used to
             generate a response. Can also contain previous assistant
             responses.
         phase: Labels an `assistant` message as intermediate
@@ -682,8 +542,8 @@ class EasyInputMessage(BaseAPIType):
         str | InputMessageContentList,
         Field(
             description=(
-                "Text, image, or audio input to the model, used"
-                " to generate a response.\nCan also contain "
+                "Text, image, or file input to the model, used "
+                "to generate a response.\nCan also contain "
                 "previous assistant responses."
             )
         ),
@@ -806,18 +666,14 @@ class OutputMessage(BaseAPIType):
 FunctionShellCallOutputExitOutcomeParam.model_rebuild()
 FunctionShellCallOutputTimeoutOutcomeParam.model_rebuild()
 PromptCacheBreakpointConfig.model_rebuild()
-PromptCacheBreakpointParam.model_rebuild()
 ReasoningTextContent.model_rebuild()
 RefusalContent.model_rebuild()
 SummaryTextContent.model_rebuild()
 TopLogProb.model_rebuild()
 UrlCitationBody.model_rebuild()
 InputFileContent.model_rebuild()
-InputFileContentParam.model_rebuild()
 InputImageContent.model_rebuild()
-InputImageContentParamAutoParam.model_rebuild()
 InputTextContent.model_rebuild()
-InputTextContentParam.model_rebuild()
 LogProb.model_rebuild()
 OutputTextContent.model_rebuild()
 FunctionShellCallOutputContentParam.model_rebuild()
@@ -834,25 +690,22 @@ __all__ = [
     "FunctionShellCallOutputTimeoutOutcomeParam",
     "InputContent",
     "InputFileContent",
-    "InputFileContentParam",
     "InputFileContentParamFileData",
     "InputImageContent",
-    "InputImageContentParamAutoParam",
     "InputImageContentParamAutoParamImageUrl",
     "InputMessage",
     "InputMessageContentList",
     "InputTextContent",
-    "InputTextContentParam",
     "LogProb",
     "MessagePhase",
     "OutputMessage",
     "OutputMessageContent",
     "OutputTextContent",
     "PromptCacheBreakpointConfig",
-    "PromptCacheBreakpointParam",
     "ReasoningTextContent",
     "RefusalContent",
     "SearchContentType",
+    "SearchContentTypes",
     "SummaryTextContent",
     "TopLogProb",
     "UrlCitationBody",
