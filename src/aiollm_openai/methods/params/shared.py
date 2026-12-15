@@ -5,21 +5,24 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from pydantic import MISSING, ConfigDict, Field
+from pydantic import MISSING, AnyUrl, ConfigDict, Field
 
 from aiollm.types.base import BaseAPIType
 
+from .audio import InputAudioFormat
+from .files import FileDetailEnum
 from .images import ComputerScreenshotImage
 from .messages import (
+    DetailEnum,
     FunctionShellCallOutputContentParam,
-    InputFileContentParam,
-    InputImageContentParamAutoParam,
-    InputTextContentParam,
+    InputFileContentParamFileData,
+    InputImageContentParamAutoParamImageUrl,
     ReasoningTextContent,
     SummaryTextContent,
 )
 from .tools import (
     ApplyPatchToolParam,
+    ClockToolParam,
     CodeInterpreterTool,
     ComputerAction,
     ComputerActionList,
@@ -33,7 +36,6 @@ from .tools import (
     FunctionShellToolParamAllowedCallers,
     FunctionTool,
     ImageGenTool,
-    LocalShellToolParam,
     MCPTool,
     NamespaceToolParam,
     ProgrammaticToolCallingParam,
@@ -46,6 +48,36 @@ from .tools import (
     WebSearchPreviewTool,
     WebSearchTool,
 )
+
+
+class ClockCallItemParam(BaseAPIType):
+    """`ClockCallItemParam` from the OpenAI API."""
+
+    __upstream_schema__ = "ClockCallItemParam"
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["clock_call"] = "clock_call"
+    id: Annotated[str, Field(examples=["cc_123"])]
+    call_id: str
+
+
+class ClockCallOutputItemParam(BaseAPIType):
+    """`ClockCallOutputItemParam` from the OpenAI API.
+
+    Attributes:
+        output: RFC 3339 timestamp in UTC.
+    """
+
+    __upstream_schema__ = "ClockCallOutputItemParam"
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["clock_call_output"] = "clock_call_output"
+    id: Annotated[str, Field(examples=["cco_123"])]
+    call_id: str
+    output: Annotated[
+        str,
+        Field(
+            description="RFC 3339 timestamp in UTC.", pattern="(Z|[+]00:00)$"
+        ),
+    ]
 
 
 class CompactionSummaryItemParam(BaseAPIType):
@@ -121,6 +153,25 @@ class ContainerReferenceParam(BaseAPIType):
     ]
 
 
+class CurrentTimeReminderItemParam(BaseAPIType):
+    """`CurrentTimeReminderItemParam` from the OpenAI API.
+
+    Attributes:
+        current_time: RFC 3339 timestamp in UTC.
+    """
+
+    __upstream_schema__ = "CurrentTimeReminderItemParam"
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["current_time_reminder"] = "current_time_reminder"
+    id: Annotated[str, Field(examples=["ctr_123"])]
+    current_time: Annotated[
+        str,
+        Field(
+            description="RFC 3339 timestamp in UTC.", pattern="(Z|[+]00:00)$"
+        ),
+    ]
+
+
 type FunctionCallItemStatus = Literal["in_progress", "completed", "incomplete"]
 type FunctionCallOutputItemParamCallId = Annotated[
     str,
@@ -184,6 +235,69 @@ class LocalSkillParam(BaseAPIType):
         str,
         Field(description=("The path to the directory containing the skill.")),
     ]
+
+
+class PromptCacheBreakpointParam(BaseAPIType):
+    """Marks the exact end of a reusable prompt prefix.
+
+    When `ttl` is omitted, the breakpoint inherits the request's
+    `prompt_cache_options.ttl`; the boundary is not rounded to a
+    token
+    block.
+
+    Attributes:
+        mode: The breakpoint mode. Always `explicit`.
+        ttl: The minimum lifetime of this cache breakpoint. Defaults
+            to the request TTL.
+    """
+
+    __upstream_schema__ = "PromptCacheBreakpointParam"
+    model_config = ConfigDict(extra="forbid")
+    mode: Annotated[
+        Literal["explicit"],
+        Field(description="The breakpoint mode. Always `explicit`."),
+    ] = "explicit"
+    ttl: Annotated[
+        Literal["30m", "12h"] | MISSING,
+        Field(
+            description=(
+                "The minimum lifetime of this cache breakpoint."
+                " Defaults to the request TTL."
+            )
+        ),
+    ] = MISSING
+
+
+type ReasoningDeadlineReason = Literal["activated", "turn_start", "updated"]
+type VideoExecution = Literal["client", "server"]
+
+
+class ClientVideoReferenceParam(BaseAPIType):
+    """A video the client reads locally.
+
+    Attributes:
+        video_id: The client video ID, 1 to 64 UTF-8 bytes.
+        prompt_cache_breakpoint: Marks the exact end of a reusable
+            prompt prefix. When `ttl` is omitted, the breakpoint
+            inherits the request's `prompt_cache_options.ttl`; the
+            boundary is not rounded to a token block.
+    """
+
+    __upstream_schema__ = "ClientVideoReferenceParam"
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["input_video_reference"] = "input_video_reference"
+    execution: Literal["client"] = "client"
+    video_id: Annotated[
+        str,
+        Field(
+            description="The client video ID, 1 to 64 UTF-8 bytes.",
+            max_length=64,
+            min_length=1,
+        ),
+    ]
+    prompt_cache_breakpoint: PromptCacheBreakpointParam | None | MISSING = (
+        MISSING
+    )
 
 
 class ComputerCallOutputItemParam(BaseAPIType):
@@ -293,6 +407,154 @@ class ComputerToolCall(BaseAPIType):
     ]
 
 
+class HostedVideoReferenceParam(BaseAPIType):
+    """An uploaded video the server reads through the Files API.
+
+    Attributes:
+        file_id: The ID of the uploaded video file, 1 to 64 UTF-8
+            bytes.
+        prompt_cache_breakpoint: Marks the exact end of a reusable
+            prompt prefix. When `ttl` is omitted, the breakpoint
+            inherits the request's `prompt_cache_options.ttl`; the
+            boundary is not rounded to a token block.
+    """
+
+    __upstream_schema__ = "HostedVideoReferenceParam"
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["input_video_reference"] = "input_video_reference"
+    execution: Literal["server"] = "server"
+    file_id: Annotated[
+        str,
+        Field(
+            description=(
+                "The ID of the uploaded video file, 1 to 64 UTF-8 bytes."
+            ),
+            examples=["file-123"],
+            max_length=64,
+            min_length=1,
+            pattern="^file[a-zA-Z0-9_-]*$",
+        ),
+    ]
+    prompt_cache_breakpoint: PromptCacheBreakpointParam | None | MISSING = (
+        MISSING
+    )
+
+
+class InputFileContentParam(BaseAPIType):
+    """A file input to the model.
+
+    Attributes:
+        type: The type of the input item. Always `input_file`.
+        file_data: The base64-encoded data of the file to be sent to
+            the model.
+        detail: The detail level of the file to be sent to the model.
+            Use `auto` to let the system select the detail level; for
+            GPT-5.6 and later models, `auto` uses high-quality
+            rendering, which may increase input token usage. Use
+            `low` for lower-cost rendering, or `high` to render the
+            file at higher quality. Defaults to `auto`.
+        prompt_cache_breakpoint: Marks the exact end of a reusable
+            prompt prefix. When `ttl` is omitted, the breakpoint
+            inherits the request's `prompt_cache_options.ttl`; the
+            boundary is not rounded to a token block.
+    """
+
+    __upstream_schema__ = "InputFileContentParam"
+    model_config = ConfigDict(extra="forbid")
+    type: Annotated[
+        Literal["input_file"],
+        Field(
+            description=("The type of the input item. Always `input_file`.")
+        ),
+    ] = "input_file"
+    file_id: str | None | MISSING = MISSING
+    filename: str | None | MISSING = MISSING
+    file_data: InputFileContentParamFileData | None | MISSING = MISSING
+    file_url: AnyUrl | None | MISSING = MISSING
+    detail: Annotated[
+        FileDetailEnum | MISSING,
+        Field(
+            description=(
+                "The detail level of the file to be sent to the"
+                " model. Use `auto` to let the system select "
+                "the detail level; for GPT-5.6 and later "
+                "models, `auto` uses high-quality rendering, "
+                "which may increase input token usage. Use "
+                "`low` for lower-cost rendering, or `high` to "
+                "render the file at higher quality. Defaults to"
+                " `auto`."
+            )
+        ),
+    ] = MISSING
+    prompt_cache_breakpoint: PromptCacheBreakpointParam | None | MISSING = (
+        MISSING
+    )
+
+
+class InputImageContentParamAutoParam(BaseAPIType):
+    """An image input to the model.
+
+    Learn about [image
+    inputs](https://developers.openai.com/api/docs/guides/images-vision)
+
+    Attributes:
+        type: The type of the input item. Always `input_image`.
+        image_url: The URL of the image to be sent to the model. A
+            fully qualified URL or base64 encoded image in a data
+            URL.
+        prompt_cache_breakpoint: Marks the exact end of a reusable
+            prompt prefix. When `ttl` is omitted, the breakpoint
+            inherits the request's `prompt_cache_options.ttl`; the
+            boundary is not rounded to a token block.
+    """
+
+    __upstream_schema__ = "InputImageContentParamAutoParam"
+    model_config = ConfigDict(extra="forbid")
+    type: Annotated[
+        Literal["input_image"],
+        Field(
+            description=("The type of the input item. Always `input_image`.")
+        ),
+    ] = "input_image"
+    image_url: InputImageContentParamAutoParamImageUrl | None | MISSING = (
+        MISSING
+    )
+    file_id: str | None | MISSING = MISSING
+    detail: DetailEnum | None | MISSING = MISSING
+    prompt_cache_breakpoint: PromptCacheBreakpointParam | None | MISSING = (
+        MISSING
+    )
+
+
+class InputTextContentParam(BaseAPIType):
+    """A text input to the model.
+
+    Attributes:
+        type: The type of the input item. Always `input_text`.
+        text: The text input to the model.
+        prompt_cache_breakpoint: Marks the exact end of a reusable
+            prompt prefix. When `ttl` is omitted, the breakpoint
+            inherits the request's `prompt_cache_options.ttl`; the
+            boundary is not rounded to a token block.
+    """
+
+    __upstream_schema__ = "InputTextContentParam"
+    model_config = ConfigDict(extra="forbid")
+    type: Annotated[
+        Literal["input_text"],
+        Field(
+            description=("The type of the input item. Always `input_text`.")
+        ),
+    ] = "input_text"
+    text: Annotated[
+        str,
+        Field(description="The text input to the model.", max_length=10485760),
+    ]
+    prompt_cache_breakpoint: PromptCacheBreakpointParam | None | MISSING = (
+        MISSING
+    )
+
+
 class LocalEnvironmentParam(BaseAPIType):
     """`LocalEnvironmentParam` from the OpenAI API.
 
@@ -311,6 +573,26 @@ class LocalEnvironmentParam(BaseAPIType):
         list[LocalSkillParam] | MISSING,
         Field(description="An optional list of skills.", max_length=200),
     ] = MISSING
+
+
+class ReasoningDeadlineItemParam(BaseAPIType):
+    """`ReasoningDeadlineItemParam` from the OpenAI API.
+
+    Attributes:
+        deadline: RFC 3339 timestamp in UTC.
+    """
+
+    __upstream_schema__ = "ReasoningDeadlineItemParam"
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["reasoning_deadline"] = "reasoning_deadline"
+    id: Annotated[str, Field(examples=["rd_123"])]
+    deadline: Annotated[
+        str,
+        Field(
+            description="RFC 3339 timestamp in UTC.", pattern="(Z|[+]00:00)$"
+        ),
+    ]
+    reason: ReasoningDeadlineReason
 
 
 class ReasoningItem(BaseAPIType):
@@ -366,6 +648,62 @@ class ReasoningItem(BaseAPIType):
     ] = MISSING
 
 
+class ResponseVideoReadTool(BaseAPIType):
+    """`ResponseVideoReadTool` from the OpenAI API.
+
+    Reads metadata, frames, and audio from video references in user
+    messages. Supply this tool once. Set `execution` on the tool and
+    each
+    new reference to the same value. With `server`, supply a Files
+    API
+    `file_id` on the reference. The service performs reads and
+    includes
+    calls and their outputs in the response. With `client`, supply a
+    local
+    `video_id` and fulfill the returned calls. Hosted reads require
+    unrestricted processing and cannot be combined with tools that
+    require
+    a client handoff. In the beta Responses API, hosted reads also
+    cannot
+    be combined with `multi_agent.enabled: true`. Both modes support
+    response creation and compaction. Neither mode supports
+    Conversations,
+    signed assistant history, or input token counting. Background
+    requests
+    require `store: false` and inline history without
+    `previous_response_id`. For client reads with `store: true`, send
+    the
+    matching tool outputs with `previous_response_id` set to the
+    response
+    that requested them. With stateless HTTP, replay prior input and
+    response items in order before appending the tool outputs. For
+    hosted
+    replay, include the original video reference and completed calls
+    with
+    their matching results in order. On a WebSocket connection, use
+    `previous_response_id` on that same connection to continue an
+    unstored
+    response. The combined inline image and audio data in `input`,
+    including data URL prefixes and encoded bytes, must be less than
+    512
+    MiB per request.
+
+    Attributes:
+        type: The tool type. Always `video_read`.
+        execution: Where to read the video source.
+    """
+
+    __upstream_schema__ = "ResponseVideoReadTool"
+    model_config = ConfigDict(extra="forbid")
+    type: Annotated[
+        Literal["video_read"],
+        Field(description="The tool type. Always `video_read`."),
+    ] = "video_read"
+    execution: Annotated[
+        VideoExecution, Field(description="Where to read the video source.")
+    ]
+
+
 class ToolSearchCallItemParam(BaseAPIType):
     """`ToolSearchCallItemParam` from the OpenAI API.
 
@@ -402,6 +740,16 @@ class ToolSearchCallItemParam(BaseAPIType):
     status: FunctionCallItemStatus | None | MISSING = MISSING
 
 
+type VideoReferenceParam = Annotated[
+    ClientVideoReferenceParam | HostedVideoReferenceParam,
+    Field(
+        description=(
+            "A video source. Match its execution to the "
+            "video_read tool when introducing it."
+        ),
+        discriminator="execution",
+    ),
+]
 type FunctionCallOutputItemParamOutput1 = Annotated[
     InputTextContentParam
     | InputImageContentParamAutoParam
@@ -580,7 +928,67 @@ class FunctionShellToolParam(BaseAPIType):
     )
 
 
-type Tool = Annotated[
+class InputAudioUrlParam(BaseAPIType):
+    """An audio input in a user message, supplied as a base64 data URL.
+
+    The complete clip must be at most 20 minutes and its data URL at
+    most
+    50 MiB, including the prefix and base64 payload. Remote URLs are
+    not
+    supported. Container formats may omit `format`; raw PCM requires
+    it.
+
+    Attributes:
+        type: The type of the input item. Always `input_audio`.
+        audio_url: A base64-encoded audio file in a data URL. Remote
+            URLs are not supported.
+        format: Audio format. For WAV, MP3, M4A, WebM, and Ogg, omit
+            `sample_rate`. For raw PCM, use `audio/pcm` with an
+            integer `sample_rate` from 8,000 to 48,000 Hz. Raw PCM
+            must be mono, signed 16-bit little-endian.
+        prompt_cache_breakpoint: Marks the exact end of a reusable
+            prompt prefix. When `ttl` is omitted, the breakpoint
+            inherits the request's `prompt_cache_options.ttl`; the
+            boundary is not rounded to a token block.
+    """
+
+    __upstream_schema__ = "InputAudioUrlParam"
+    model_config = ConfigDict(extra="forbid")
+    type: Annotated[
+        Literal["input_audio"],
+        Field(
+            description=("The type of the input item. Always `input_audio`.")
+        ),
+    ] = "input_audio"
+    audio_url: Annotated[
+        str,
+        Field(
+            description=(
+                "A base64-encoded audio file in a data URL. "
+                "Remote URLs are not supported."
+            ),
+            max_length=52428800,
+            pattern="^data:",
+        ),
+    ]
+    format: Annotated[
+        InputAudioFormat | MISSING,
+        Field(
+            description=(
+                "Audio format. For WAV, MP3, M4A, WebM, and "
+                "Ogg, omit `sample_rate`. For raw PCM, use "
+                "`audio/pcm` with an integer `sample_rate` from"
+                " 8,000 to 48,000 Hz. Raw PCM must be mono, "
+                "signed 16-bit little-endian."
+            )
+        ),
+    ] = MISSING
+    prompt_cache_breakpoint: PromptCacheBreakpointParam | None | MISSING = (
+        MISSING
+    )
+
+
+type ReplayTool = Annotated[
     FunctionTool
     | FileSearchTool
     | ComputerTool
@@ -590,13 +998,32 @@ type Tool = Annotated[
     | CodeInterpreterTool
     | ProgrammaticToolCallingParam
     | ImageGenTool
-    | LocalShellToolParam
     | FunctionShellToolParam
     | CustomToolParam
     | NamespaceToolParam
     | ToolSearchToolParam
     | WebSearchPreviewTool
     | ApplyPatchToolParam,
+    Field(description=("A tool that can be used to generate a response.")),
+]
+type Tool = Annotated[
+    FunctionTool
+    | FileSearchTool
+    | ComputerTool
+    | ComputerUsePreviewTool
+    | WebSearchTool
+    | MCPTool
+    | CodeInterpreterTool
+    | ClockToolParam
+    | ProgrammaticToolCallingParam
+    | ImageGenTool
+    | FunctionShellToolParam
+    | CustomToolParam
+    | NamespaceToolParam
+    | ToolSearchToolParam
+    | WebSearchPreviewTool
+    | ApplyPatchToolParam
+    | ResponseVideoReadTool,
     Field(description=("A tool that can be used to generate a response.")),
 ]
 type ToolSearchOutputTool = Annotated[
@@ -609,7 +1036,6 @@ type ToolSearchOutputTool = Annotated[
     | CodeInterpreterTool
     | ProgrammaticToolCallingParam
     | ImageGenTool
-    | LocalShellToolParam
     | FunctionShellToolParam
     | CustomToolParam
     | ToolSearchOutputNamespaceToolParam
@@ -682,13 +1108,80 @@ class AdditionalToolsItemParam(BaseAPIType):
         ),
     ] = "developer"
     tools: Annotated[
-        list[Tool],
+        list[ReplayTool],
         Field(
             description=(
                 "A list of additional tools made available at this item."
             )
         ),
     ]
+
+
+class InputAudioFileParam(BaseAPIType):
+    """An audio input in a user message, supplied through the Files API.
+
+    The uploaded file must be at most 100 MiB and the complete clip
+    at most
+    20 minutes. Use a .wav, .mp3, .m4a, .webm, .ogg, or .pcm filename
+    extension. Container formats may omit `format`; raw PCM requires
+    it.
+
+    Attributes:
+        type: The type of the input item. Always `input_audio`.
+        file_id: The ID of an uploaded audio file.
+        format: Audio format. For WAV, MP3, M4A, WebM, and Ogg, omit
+            `sample_rate`. For raw PCM, use `audio/pcm` with an
+            integer `sample_rate` from 8,000 to 48,000 Hz. Raw PCM
+            must be mono, signed 16-bit little-endian.
+        prompt_cache_breakpoint: Marks the exact end of a reusable
+            prompt prefix. When `ttl` is omitted, the breakpoint
+            inherits the request's `prompt_cache_options.ttl`; the
+            boundary is not rounded to a token block.
+    """
+
+    __upstream_schema__ = "InputAudioFileParam"
+    model_config = ConfigDict(extra="forbid")
+    type: Annotated[
+        Literal["input_audio"],
+        Field(
+            description=("The type of the input item. Always `input_audio`.")
+        ),
+    ] = "input_audio"
+    file_id: Annotated[
+        str,
+        Field(description="The ID of an uploaded audio file.", min_length=1),
+    ]
+    format: Annotated[
+        InputAudioFormat | MISSING,
+        Field(
+            description=(
+                "Audio format. For WAV, MP3, M4A, WebM, and "
+                "Ogg, omit `sample_rate`. For raw PCM, use "
+                "`audio/pcm` with an integer `sample_rate` from"
+                " 8,000 to 48,000 Hz. Raw PCM must be mono, "
+                "signed 16-bit little-endian."
+            )
+        ),
+    ] = MISSING
+    prompt_cache_breakpoint: PromptCacheBreakpointParam | None | MISSING = (
+        MISSING
+    )
+
+
+type InputAudioParam = InputAudioUrlParam | InputAudioFileParam
+type ResponsesUserInputContent = Annotated[
+    InputTextContentParam
+    | InputImageContentParamAutoParam
+    | InputFileContentParam
+    | InputAudioParam
+    | VideoReferenceParam,
+    Field(
+        description=(
+            "A piece of user-message content, including "
+            "audio and video references."
+        )
+    ),
+]
 
 
 class ToolSearchOutputItemParam(BaseAPIType):
@@ -733,28 +1226,67 @@ class ToolSearchOutputItemParam(BaseAPIType):
     status: FunctionCallItemStatus | None | MISSING = MISSING
 
 
+class ResponsesAudioUserMessage(BaseAPIType):
+    """`ResponsesAudioUserMessage` from the OpenAI API.
+
+    A user message containing text, images, files, audio, or video
+    references. Each `input_audio` part requires exactly one source,
+    either
+    a base64 data URL in `audio_url` or an uploaded file ID in
+    `file_id`.
+
+    Attributes:
+        content: A piece of user-message content, including audio and
+            video references.
+    """
+
+    __upstream_schema__ = "ResponsesAudioUserMessage"
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["message"] | MISSING = MISSING
+    role: Literal["user"] = "user"
+    content: list[ResponsesUserInputContent]
+
+
+ClockCallItemParam.model_rebuild()
+ClockCallOutputItemParam.model_rebuild()
 CompactionSummaryItemParam.model_rebuild()
 ComputerCallSafetyCheckParam.model_rebuild()
 ContainerReferenceParam.model_rebuild()
+CurrentTimeReminderItemParam.model_rebuild()
 LocalSkillParam.model_rebuild()
+PromptCacheBreakpointParam.model_rebuild()
+ClientVideoReferenceParam.model_rebuild()
 ComputerCallOutputItemParam.model_rebuild()
 ComputerToolCall.model_rebuild()
+HostedVideoReferenceParam.model_rebuild()
+InputFileContentParam.model_rebuild()
+InputImageContentParamAutoParam.model_rebuild()
+InputTextContentParam.model_rebuild()
 LocalEnvironmentParam.model_rebuild()
+ReasoningDeadlineItemParam.model_rebuild()
 ReasoningItem.model_rebuild()
+ResponseVideoReadTool.model_rebuild()
 ToolSearchCallItemParam.model_rebuild()
 FunctionCallOutputItemParam.model_rebuild()
 FunctionShellCallItemParam.model_rebuild()
 FunctionShellCallOutputItemParam.model_rebuild()
 FunctionShellToolParam.model_rebuild()
+InputAudioUrlParam.model_rebuild()
 AdditionalToolsItemParam.model_rebuild()
+InputAudioFileParam.model_rebuild()
 ToolSearchOutputItemParam.model_rebuild()
+ResponsesAudioUserMessage.model_rebuild()
 __all__ = [
     "AdditionalToolsItemParam",
+    "ClientVideoReferenceParam",
+    "ClockCallItemParam",
+    "ClockCallOutputItemParam",
     "CompactionSummaryItemParam",
     "ComputerCallOutputItemParam",
     "ComputerCallSafetyCheckParam",
     "ComputerToolCall",
     "ContainerReferenceParam",
+    "CurrentTimeReminderItemParam",
     "FunctionCallItemStatus",
     "FunctionCallOutputItemParam",
     "FunctionCallOutputItemParamCallId",
@@ -766,12 +1298,28 @@ __all__ = [
     "FunctionShellCallItemStatus",
     "FunctionShellCallOutputItemParam",
     "FunctionShellToolParam",
+    "HostedVideoReferenceParam",
+    "InputAudioFileParam",
+    "InputAudioParam",
+    "InputAudioUrlParam",
+    "InputFileContentParam",
+    "InputImageContentParamAutoParam",
+    "InputTextContentParam",
     "LocalEnvironmentParam",
     "LocalSkillParam",
+    "PromptCacheBreakpointParam",
+    "ReasoningDeadlineItemParam",
+    "ReasoningDeadlineReason",
     "ReasoningItem",
+    "ReplayTool",
+    "ResponseVideoReadTool",
+    "ResponsesAudioUserMessage",
+    "ResponsesUserInputContent",
     "Tool",
     "ToolSearchCallItemParam",
     "ToolSearchOutputItemParam",
     "ToolSearchOutputTool",
     "ToolsArray",
+    "VideoExecution",
+    "VideoReferenceParam",
 ]

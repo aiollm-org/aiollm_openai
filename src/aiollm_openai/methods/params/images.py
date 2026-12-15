@@ -81,10 +81,14 @@ class ImageOptionsParam(BaseAPIType):
     """Request level image options.
 
     Attributes:
-        context_compression: Controls image context optimization.
-            Defaults to `auto`, which uses the model, transport, and
-            input to select a policy. Use `enabled` to require
-            compression support or `disabled` to turn it off.
+        context_compression: Controls image context compression. The
+            default, `auto`, depends on the model, transport, and
+            input. WebSocket and HTTP requests can represent the same
+            tool images differently, reducing prompt cache reuse.
+            When replaying history with the same model, pass the
+            `enabled` or `disabled` value from the earlier response's
+            `image.context_compression` field, if present. Models
+            that don't support compression reject `enabled`.
     """
 
     __upstream_schema__ = "ImageOptionsParam"
@@ -93,20 +97,121 @@ class ImageOptionsParam(BaseAPIType):
         ImageContextCompression | MISSING,
         Field(
             description=(
-                "Controls image context optimization. Defaults "
-                "to `auto`, which uses the model, transport, "
-                "and input to select a policy. Use `enabled` to"
-                " require compression support or `disabled` to "
-                "turn it off."
+                "Controls image context compression. The "
+                "default, `auto`, depends on the model, "
+                "transport, and input. WebSocket and HTTP "
+                "requests can represent the same tool images "
+                "differently, reducing prompt cache reuse. When"
+                " replaying history with the same model, pass "
+                "the `enabled` or `disabled` value from the "
+                "earlier response's `image.context_compression`"
+                " field, if present. Models that don't support "
+                "compression reject `enabled`."
             )
         ),
     ] = MISSING
 
 
 type ImageOutputFormat = Literal["png", "webp", "jpeg", "gif", "svg"]
+
+
+class WebSearchImageResult(BaseAPIType):
+    """`WebSearchImageResult` from the OpenAI API.
+
+    Attributes:
+        type: The result type. Always `image_result`.
+        image_url: The canonical image URL for the result.
+        source_website_url: The source website that published the
+            image.
+        image_width: Indexed original image width in pixels, when
+            available. May differ from the current asset.
+        image_height: Indexed original image height in pixels, when
+            available. May differ from the current asset.
+        thumbnail_width: Indexed thumbnail width in pixels, when
+            available. May differ from the current asset.
+        thumbnail_height: Indexed thumbnail height in pixels, when
+            available. May differ from the current asset.
+    """
+
+    __upstream_schema__ = "WebSearchImageResult"
+    model_config = ConfigDict(extra="forbid")
+    type: Annotated[
+        Literal["image_result"],
+        Field(description="The result type. Always `image_result`."),
+    ] = "image_result"
+    image_url: Annotated[
+        AnyUrl, Field(description="The canonical image URL for the result.")
+    ]
+    thumbnail_url: AnyUrl | None
+    source_website_url: Annotated[
+        AnyUrl,
+        Field(description="The source website that published the image."),
+    ]
+    caption: str | None
+    image_width: Annotated[
+        int | MISSING,
+        Field(
+            description=(
+                "Indexed original image width in pixels, when "
+                "available. May differ from the current asset."
+            )
+        ),
+    ] = MISSING
+    image_height: Annotated[
+        int | MISSING,
+        Field(
+            description=(
+                "Indexed original image height in pixels, when "
+                "available. May differ from the current asset."
+            )
+        ),
+    ] = MISSING
+    thumbnail_width: Annotated[
+        int | MISSING,
+        Field(
+            description=(
+                "Indexed thumbnail width in pixels, when "
+                "available. May differ from the current asset."
+            )
+        ),
+    ] = MISSING
+    thumbnail_height: Annotated[
+        int | MISSING,
+        Field(
+            description=(
+                "Indexed thumbnail height in pixels, when "
+                "available. May differ from the current asset."
+            )
+        ),
+    ] = MISSING
+
+
+type WebSearchImageSettingsParamMaxResults = Annotated[
+    int,
+    Field(description="The maximum number of image results to return.", ge=1),
+]
+
+
+class WebSearchImageSettingsParam(BaseAPIType):
+    """Image settings applied to web search.
+
+    Attributes:
+        max_results: The maximum number of image results to return.
+    """
+
+    __upstream_schema__ = "WebSearchImageSettingsParam"
+    model_config = ConfigDict(extra="forbid")
+    max_results: WebSearchImageSettingsParamMaxResults | None | MISSING = (
+        MISSING
+    )
+    caption: bool | None | MISSING = MISSING
+
+
 CodeInterpreterOutputImage.model_rebuild()
 ComputerScreenshotImage.model_rebuild()
 ImageOptionsParam.model_rebuild()
+WebSearchImageResult.model_rebuild()
+WebSearchImageSettingsParam.model_rebuild()
 __all__ = [
     "CodeInterpreterOutputImage",
     "ComputerScreenshotImage",
@@ -116,4 +221,7 @@ __all__ = [
     "ImageGenActionEnum",
     "ImageOptionsParam",
     "ImageOutputFormat",
+    "WebSearchImageResult",
+    "WebSearchImageSettingsParam",
+    "WebSearchImageSettingsParamMaxResults",
 ]
